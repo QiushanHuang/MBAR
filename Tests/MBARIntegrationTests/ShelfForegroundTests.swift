@@ -12,9 +12,9 @@ final class ShelfForegroundTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["MBAR_TEST_GLASS_INK"] == "1" else {
             throw XCTSkip("Opt-in WindowServer foreground test.")
         }
-        guard #available(macOS 26, *), CGPreflightScreenCaptureAccess(),
+        guard #available(macOS 26, *),
               !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency else {
-            throw XCTSkip("Requires native glass, existing capture access and transparency.")
+            throw XCTSkip("Requires native glass and transparency.")
         }
         _ = NSApplication.shared
         let screen = try XCTUnwrap(NSScreen.main)
@@ -85,7 +85,7 @@ final class ShelfForegroundTests: XCTestCase {
             backdrop.swapped = swapped
             backdrop.needsDisplay = true
             try await Task.sleep(for: .milliseconds(500))
-            let windows = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            let windows = try await SCShareableContent.currentProcess
             let number = try XCTUnwrap(screen.deviceDescription[.init("NSScreenNumber")] as? NSNumber)
             let display = try XCTUnwrap(windows.displays.first { $0.displayID == number.uint32Value })
             let own = windows.windows.filter { [board.windowNumber, shelf.windowNumber, reference.windowNumber].contains(Int($0.windowID)) }
@@ -94,14 +94,17 @@ final class ShelfForegroundTests: XCTestCase {
             let config = SCStreamConfiguration()
             config.sourceRect = CGRect(x: frame.minX - screen.frame.minX, y: screen.frame.maxY - frame.maxY,
                                        width: frame.width, height: frame.height)
-            config.width = 300
-            config.height = Int(frame.height)
+            // Downsampling the reference row to 1x averaged solid text stems
+            // with their antialiased edges. Compare at the display's pixel grid.
+            let scale = Int(screen.backingScaleFactor)
+            config.width = 300 * scale
+            config.height = Int(frame.height) * scale
             config.showsCursor = false
             config.ignoreShadowsDisplay = true
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
             let bitmap = NSBitmapImageRep(cgImage: image)
             func pixel(_ x: Int, _ y: Int = 19) -> NSColor {
-                bitmap.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
+                bitmap.colorAt(x: x * scale, y: y * scale)!.usingColorSpace(.sRGB)!
             }
             for index in 0..<3 {
                 let start = index * 100
@@ -119,10 +122,12 @@ final class ShelfForegroundTests: XCTestCase {
                     // Use the reference drawing to locate actual solid text strokes:
                     // this is independent of font rasterization on the current Mac.
                     var tones = [CGFloat]()
-                    for y in 11..<27 {
-                        for x in 38..<68 {
-                            let ref = pixel(x, y + 48)
-                            if swapped ? ref.redComponent > 0.98 : ref.redComponent < 0.02 { tones.append(pixel(x, y).redComponent) }
+                    for y in 11 * scale..<27 * scale {
+                        for x in 38 * scale..<68 * scale {
+                            let ref = bitmap.colorAt(x: x, y: y + 48 * scale)!.usingColorSpace(.sRGB)!
+                            if swapped ? ref.redComponent > 0.98 : ref.redComponent < 0.02 {
+                                tones.append(bitmap.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!.redComponent)
+                            }
                         }
                     }
                     XCTAssertGreaterThan(tones.count, 10)
@@ -156,6 +161,105 @@ final class ShelfForegroundTests: XCTestCase {
                 }
                 XCTAssertGreaterThan(readableStrokes, 12, "The app label should have readable strokes on every field.")
             }
+        }
+    }
+
+    @MainActor func testQuietPresetRejectsWebTextAndAdaptsToAChangingPage() async throws {
+        guard ProcessInfo.processInfo.environment["MBAR_TEST_GLASS_INK"] == "1",
+              #available(macOS 26, *), !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency else {
+            throw XCTSkip("Opt-in native glass contrast probe.")
+        }
+        _ = NSApplication.shared
+        let screen = try XCTUnwrap(NSScreen.main)
+        let rect = CGRect(x: floor(screen.visibleFrame.midX) - 120, y: floor(screen.visibleFrame.midY), width: 240, height: 40)
+        let local = CGRect(origin: .zero, size: rect.size)
+        let page = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let paper = NSView(frame: local)
+        paper.wantsLayer = true
+        page.contentView = paper
+        page.hasShadow = false
+        page.level = .floating
+        page.orderFrontRegardless()
+        let stripe = CALayer()
+        stripe.frame = CGRect(x: 116, y: 10, width: 3, height: 20)
+        paper.layer?.addSublayer(stripe)
+        let shelf = ShelfPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        shelf.isOpaque = false
+        shelf.backgroundColor = .clear
+        shelf.level = .popUpMenu
+        shelf.hidesOnDeactivate = false
+        let preset = try XCTUnwrap(ShelfAppearancePreset.builtIns.first { $0.id == "quiet-glass" }).appearance
+        func sampleRow(_ treatment: ShelfIconTreatment) -> some View {
+            HStack(spacing: 8) {
+                Rectangle().frame(width: 14, height: 14).shelfInk(clearGlass: true, treatment: treatment)
+                Text("状态").font(.system(size: 14, weight: .medium)).shelfInk(clearGlass: true, treatment: treatment)
+                Spacer()
+            }.padding(.horizontal, 18)
+                .frame(width: rect.width, height: rect.height)
+                .shelfInkSurface(clearGlass: true, treatment: treatment)
+        }
+        let host = NSHostingView(rootView: sampleRow(preset.iconTreatment))
+        let surface = ShelfBackdrop(frame: local, configuration: preset, content: host)
+        shelf.contentView = surface
+        shelf.orderFrontRegardless()
+        defer { shelf.orderOut(nil); page.orderOut(nil) }
+        let id = try XCTUnwrap(screen.deviceDescription[.init("NSScreenNumber")] as? NSNumber)
+        let cases: [(Bool, ShelfIconTreatment, NSAppearance.Name)] = [
+            (true, preset.iconTreatment, .aqua), (false, preset.iconTreatment, .aqua),
+            (true, .lightInk, .aqua), (false, .darkInk, .darkAqua),
+            (true, .system, .darkAqua), (false, .system, .aqua)
+        ]
+        for (whitePage, treatment, scheme) in cases {
+            shelf.appearance = NSAppearance(named: scheme)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            paper.layer?.backgroundColor = (whitePage ? NSColor.white : .black).cgColor
+            stripe.backgroundColor = (whitePage ? NSColor.black : .white).cgColor
+            CATransaction.commit()
+            var appearance = preset
+            appearance.iconTreatment = treatment
+            surface.apply(appearance)
+            host.rootView = sampleRow(treatment)
+            try await Task.sleep(for: .milliseconds(400))
+            let available = try await SCShareableContent.currentProcess
+            let display = try XCTUnwrap(available.displays.first { $0.displayID == id.uint32Value })
+            let ids = ([page, shelf] + (shelf.childWindows ?? [])).map(\.windowNumber)
+            let windows = available.windows.filter { ids.contains(Int($0.windowID)) }
+            XCTAssertEqual(windows.count, 3)
+            let config = SCStreamConfiguration()
+            config.sourceRect = CGRect(x: rect.minX - screen.frame.minX, y: screen.frame.maxY - rect.maxY,
+                                       width: rect.width, height: rect.height)
+            config.width = Int(rect.width)
+            config.height = Int(rect.height)
+            config.showsCursor = false
+            config.includeChildWindows = false
+            config.ignoreShadowsDisplay = true
+            let image = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(display: display, including: windows),
+                                                                   configuration: config)
+            let bitmap = NSBitmapImageRep(cgImage: image)
+            func luminance(_ x: Int, _ y: Int = 20) -> CGFloat {
+                let rgb = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
+                func linear(_ v: CGFloat) -> CGFloat {
+                    v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+                }
+                return 0.2126 * linear(rgb.redComponent) + 0.7152 * linear(rgb.greenComponent) + 0.0722 * linear(rgb.blueComponent)
+            }
+            let ink = luminance(25)
+            let background = luminance(86)
+            let darkInk = treatment == .darkInk || (treatment == .automatic && whitePage)
+                || (treatment == .system && scheme == .aqua)
+            let ratio = (max(ink, background) + 0.05) / (min(ink, background) + 0.05)
+            XCTAssertEqual(ink < background, darkInk)
+            XCTAssertGreaterThan(ratio, 4.5, "Insufficient contrast for \(treatment) on white page = \(whitePage)")
+            let strokes = (40..<70).flatMap { x in (12..<28).map { y in luminance(x, y) } }
+            let legible = strokes.filter { tone in
+                darkInk ? (background + 0.05) / (tone + 0.05) > 3 : (tone + 0.05) / (background + 0.05) > 3
+            }
+            XCTAssertGreaterThan(legible.count, 12)
+            // A thin contrasting stroke on the web page should recede through the material.
+            let interference = abs(background - luminance(117))
+            XCTAssertLessThan(interference, 0.3)
+            print("GLASS_TEST whitePage=\(whitePage) treatment=\(treatment) ratio=\(ratio) interference=\(interference)")
         }
     }
 

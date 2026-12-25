@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import MBARCore
 
-private extension ItemCategory {
+extension ItemCategory {
     var title: String {
         switch self {
         case .visible: return "常驻菜单栏"
@@ -64,238 +64,6 @@ struct InfoButton: View {
     }
 }
 
-struct SettingsView: View {
-    @ObservedObject var model: AppModel
-    @State private var showsAppearance = false
-
-    private var hidingUnavailable: String? {
-        if !model.trusted { return "请先允许辅助功能。" }
-        if !model.apiAvailable { return "当前系统无法启用隐藏。" }
-        if model.policy.hidden.isEmpty { return "先将应用收入下拉栏或设为始终隐藏。" }
-        return nil
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .center, spacing: 10) {
-                Image(systemName: "menubar.dock.rectangle")
-                    .font(.system(size: 23, weight: .medium)).foregroundStyle(.teal)
-                    .accessibilityHidden(true)
-                Text("菜单栏应用").font(.title2.bold())
-                InfoButton(label: "显示方式说明", detail: "收入下拉栏的应用可从 MBAR 打开；始终隐藏的应用不在下拉栏中，可从设置临时打开。")
-                Spacer()
-                if model.refreshing || model.capturing { ProgressView().controlSize(.small) }
-                Button { model.refreshContents() } label: { Label("刷新", systemImage: "arrow.clockwise") }
-                    .disabled(model.refreshing || !model.trusted)
-            }
-
-            ViewThatFits(in: .vertical) {
-                VStack(spacing: 16) {
-                    appList
-                    options.fixedSize(horizontal: false, vertical: true)
-                }
-                VStack(spacing: 12) {
-                    appList.frame(height: 110)
-                    ScrollView { options.padding(2) }
-                }
-            }
-            HStack {
-                Button("退出 MBAR") { NSApp.terminate(nil) }
-                Spacer()
-                Button("打开下拉栏") { (NSApp.delegate as? AppDelegate)?.toggleShelf() }
-                    .buttonStyle(.borderedProminent).tint(.teal)
-                    .disabled(!model.trusted)
-                    .help(model.trusted ? "打开 MBAR 下拉栏。" : "请先允许辅助功能。")
-            }
-        }.padding(24).frame(minWidth: 580, minHeight: 500)
-            .background(Color(nsColor: .windowBackgroundColor))
-            .sheet(isPresented: $showsAppearance) { ShelfAppearanceSettings(model: model) }
-            .sheet(isPresented: Binding(get: { model.iconSettingsBundle != nil }, set: { if !$0 { model.iconSettingsBundle = nil } })) {
-                if let bundle = model.iconSettingsBundle {
-                    IconSettingsView(library: model.iconLibrary, bundle: bundle,
-                        name: model.items.first(where: { $0.bundle == bundle })?.name ?? bundle,
-                        dismiss: { model.iconSettingsBundle = nil })
-                }
-            }
-    }
-
-    private var appList: some View {
-        let groups = model.groups
-        return Group {
-            if groups.isEmpty {
-                emptyState
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(groups.enumerated()), id: \.element.bundle) { index, group in
-                            if let item = group.items.first {
-                                appRow(item, count: group.items.count)
-                                if index < groups.count - 1 { Divider().padding(.leading, 54) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .frame(minHeight: 110, idealHeight: 110, maxHeight: .infinity)
-        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    private var options: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 6) {
-                    Toggle("启用隐藏", isOn: Binding(get: { model.hideRequested }, set: { model.enableHiding($0) }))
-                        .disabled(!model.hideRequested && hidingUnavailable != nil)
-                        .help(model.hideRequested ? "关闭后显示全部图标并暂停隐藏。" : (hidingUnavailable ?? "按应用的显示方式隐藏菜单栏图标。"))
-                    InfoButton(label: "隐藏功能说明", detail: "隐藏功能使用系统接口，可能影响部分系统菜单项或通知中心。若出现异常，选择“显示全部（暂停）”恢复。")
-                    Spacer()
-                    Button("显示全部（暂停）") { model.restoreAll() }
-                }
-                if model.trusted, !model.hideRequested, let reason = hidingUnavailable {
-                    Text(reason).font(.caption).foregroundStyle(.secondary)
-                }
-                if model.hideRequested {
-                    Label("菜单栏出现异常时，可显示全部并暂停。", systemImage: "exclamationmark.triangle")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-
-            if model.trusted, let error = model.error {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-            }
-            Divider()
-            shelfSettings
-        }
-    }
-
-    private var shelfSettings: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Text("下拉栏").font(.headline)
-                Spacer()
-                Button { showsAppearance = true } label: {
-                    Label("外观…", systemImage: "paintpalette")
-                }
-                .controlSize(.small)
-                .accessibilityLabel("下拉栏外观")
-            }
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
-                GridRow {
-                    Text("样式")
-                    Picker("下拉栏样式", selection: $model.shelfStyle) {
-                        ForEach(ShelfStyle.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                }
-                GridRow {
-                    Text("位置")
-                    Picker("下拉栏位置", selection: $model.shelfPlacement) {
-                        ForEach([ShelfPlacement.left, .anchor, .right], id: \.self) { Text($0.title).tag($0) }
-                    }
-                }
-                if model.shelfPlacement == .anchor {
-                    GridRow {
-                        Text("展开方向")
-                        Picker("入口下方展开方向", selection: $model.shelfAlignment) {
-                            ForEach(ShelfAlignment.allCases, id: \.self) { Text($0.title).tag($0) }
-                        }
-                        .help("选择相对 MBAR 入口的展开方向。靠近屏幕边缘时，下拉栏会移入可见区域。")
-                    }
-                }
-                GridRow {
-                    Text("图标大小")
-                    HStack(spacing: 8) {
-                        ShelfValueSlider(label: "图标大小", range: ShelfIconScale.range, value: model.shelfIconScale,
-                                         keyboardStep: ShelfIconScale.step) { model.shelfIconScale = $0 }
-                            .frame(maxWidth: .infinity)
-                        Text(model.shelfIconScale.formatted(.percent))
-                            .monospacedDigit().frame(width: 40, alignment: .trailing)
-                        Button("还原") { model.shelfIconScale = 1 }
-                            .controlSize(.small)
-                            .disabled(model.shelfIconScale == 1)
-                            .accessibilityLabel("还原图标大小至 100%")
-                    }
-                }
-                GridRow {
-                    Text("锁定与设置")
-                    Picker("锁定和设置按钮的位置", selection: $model.shelfToolsSide) {
-                        Text("左侧").tag(ShelfToolsSide.left)
-                        Text("右侧").tag(ShelfToolsSide.right)
-                    }
-                    .help("将锁定和设置按钮一起放在下拉栏左侧或右侧。")
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            HStack(spacing: 6) {
-                Toggle("显示锁定按钮", isOn: Binding(
-                    get: { model.shelfLock.showsButton }, set: { model.setShowsShelfLock($0) }))
-                    .help("锁定后，点按其他窗口时保持下拉栏打开。")
-                    .padding(.trailing, 14)
-                Toggle("刷新可见的原生图标", isOn: $model.shelfLiveIcons)
-                InfoButton(label: "原生图标刷新说明", detail: "下拉栏打开期间，MBAR 使用屏幕录制权限读取菜单栏中可见的图标。手选和导入的图标优先。隐藏项目沿用静态图标，Clash 可在提供网速文字时更新数值。")
-            }
-            if model.shelfLiveIcons, let notice = model.shelfLiveNotice {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Label(notice, systemImage: "info.circle")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if model.shelfLivePermissionDenied {
-                        Button("屏幕录制设置") { ScreenCaptureAccess.shared.openSettings() }
-                            .controlSize(.small).fixedSize()
-                    }
-                }
-            }
-        }
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 12) {
-            if model.refreshing {
-                ProgressView()
-                Text("正在读取菜单栏…").foregroundStyle(.secondary)
-            } else if !model.trusted {
-                Image(systemName: "hand.raised").font(.title2).foregroundStyle(.secondary)
-                Text("允许辅助功能后管理菜单栏应用").font(.headline)
-                Button("打开辅助功能设置", action: model.requestAccessibility)
-                    .buttonStyle(.borderedProminent).tint(.teal)
-            } else {
-                Image(systemName: "menubar.rectangle").font(.title2).foregroundStyle(.secondary)
-                Text("没有可读取的菜单栏应用").foregroundStyle(.secondary)
-                Button("刷新", action: model.refreshContents)
-            }
-        }.frame(maxWidth: .infinity).padding(6)
-    }
-
-    private func appRow(_ item: MenuItem, count: Int) -> some View {
-        let category = model.policy.category(item.bundle)
-        let entry = model.iconLibrary.entry(item.bundle)
-        let needsIcon = entry.state == .needsSelection || entry.state == .missing || entry.state == .stale || entry.state == .failed
-        return HStack(spacing: 12) {
-            Image(nsImage: model.settingsIcon(for: item)).resizable().scaledToFit().frame(width: 28, height: 28)
-                .accessibilityHidden(true)
-            Text(item.name).fontWeight(.medium).lineLimit(1)
-            if count > 1 {
-                Text("\(count) 个图标").font(.caption).foregroundStyle(.secondary)
-                    .help("此应用的菜单栏图标一起设置。")
-            }
-            Spacer(minLength: 8)
-            Button(needsIcon && category == .automatic ? "选择图标…" : "图标…") { model.configureIcon(item.bundle) }
-                .help(entry.state.rawValue)
-                .accessibilityLabel("\(item.name) 图标设置，\(entry.state.rawValue)")
-            if category != .visible {
-                Button { model.openItem(item, right: false, fromSettings: true) } label: {
-                    Image(systemName: "arrow.up.forward.square")
-                }.help("临时打开 \(item.name) 的菜单").accessibilityLabel("临时打开 \(item.name) 的菜单")
-            }
-            Picker("\(item.name) 的显示方式", selection: Binding(get: { model.policy.category(item.bundle) }, set: { model.setCategory(item.bundle, $0) })) {
-                ForEach(ItemCategory.allCases, id: \.self) { category in Text(category.title).tag(category) }
-            }.labelsHidden().pickerStyle(.menu).frame(width: 132)
-        }.padding(.horizontal, 16).padding(.vertical, 11)
-    }
-}
-
 struct ShelfView: View {
     @ObservedObject var model: AppModel
     let width: CGFloat
@@ -310,14 +78,14 @@ struct ShelfView: View {
                 let itemHeight = ShelfMetrics.stripItemHeight(scale: model.shelfIconScale, tallestGlyphHeight: tallest)
                 HStack(spacing: 2) {
                     if toolsOnLeft {
-                        tools(itemCount: items.count, columns: max(1, items.count))
+                        tools(itemCount: max(1, items.count), columns: max(1, items.count))
                         Divider().frame(height: 16)
                     }
                     if items.isEmpty {
                         emptyState
                     } else {
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 4) {
+                            HStack(spacing: model.shelfSpacing.points) {
                                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                                     itemControl(item, index: index, columns: items.count)
                                         .frame(width: model.previewWidth(for: item),
@@ -331,12 +99,12 @@ struct ShelfView: View {
                     }
                     if !toolsOnLeft {
                         Divider().frame(height: 16)
-                        tools(itemCount: items.count, columns: max(1, items.count))
+                        tools(itemCount: max(1, items.count), columns: max(1, items.count))
                     }
                 }
                 .padding(.horizontal, ShelfMetrics.stripInset)
             } else {
-                let columns = model.shelfStyle == .grid ? ShelfMetrics.gridColumns(for: width, itemCount: items.count) : 1
+                let columns = model.shelfStyle == .grid ? ShelfMetrics.gridColumns(for: width, itemCount: items.count, spacing: model.shelfSpacing) : 1
                 VStack(spacing: 0) {
                     if items.isEmpty {
                         emptyState
@@ -346,9 +114,9 @@ struct ShelfView: View {
                             : ShelfMetrics.listRowHeight(scale: model.shelfIconScale, tallestGlyphHeight: tallest)
                         ScrollView(.vertical) {
                             // Keep offscreen buttons registered so keyboard navigation can reach every row.
-                            VStack(spacing: ShelfMetrics.rowSpacing) {
+                            VStack(spacing: model.shelfSpacing.points) {
                                 ForEach(0..<((items.count + columns - 1) / columns), id: \.self) { row in
-                                    HStack(spacing: ShelfMetrics.rowSpacing) {
+                                    HStack(spacing: model.shelfSpacing.points) {
                                         ForEach(0..<columns, id: \.self) { column in
                                             let index = row * columns + column
                                             if index < items.count {
@@ -368,7 +136,7 @@ struct ShelfView: View {
                     }
                     HStack(spacing: 2) {
                         if toolsOnLeft {
-                            tools(itemCount: items.count, columns: columns)
+                            tools(itemCount: max(1, items.count), columns: columns)
                             Spacer(minLength: 0)
                         }
                         if !items.isEmpty {
@@ -379,7 +147,7 @@ struct ShelfView: View {
                         }
                         if !toolsOnLeft {
                             Spacer(minLength: 0)
-                            tools(itemCount: items.count, columns: columns)
+                            tools(itemCount: max(1, items.count), columns: columns)
                         }
                     }
                     .padding(.horizontal, ShelfMetrics.bodyInset)
@@ -389,7 +157,7 @@ struct ShelfView: View {
             }
         }
         .frame(width: width, height: height)
-        .shelfInkSurface(clearGlass: clearGlass, treatment: model.shelfAppearance.iconTreatment)
+        .shelfInkSurface(model.shelfAppearance)
     }
 
     private var toolsOnLeft: Bool { model.shelfToolsSide == .left }
@@ -397,11 +165,21 @@ struct ShelfView: View {
     private var clearGlass: Bool { model.shelfAppearance.material.usesGlassForeground }
 
     private var emptyState: some View {
-        Label("尚未收入应用", systemImage: "tray")
-            .font(.callout)
-            .lineLimit(1)
-            .shelfInk(clearGlass: clearGlass, treatment: model.shelfAppearance.iconTreatment, secondary: true)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        let order = model.shelfStyle == .strip && toolsOnLeft ? toolCount : 0
+        return ZStack {
+            Label("收纳应用…", systemImage: "plus.circle")
+                .font(.callout)
+                .lineLimit(1)
+                .shelfInk(clearGlass: clearGlass, treatment: model.shelfAppearance.iconTreatment)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            ShelfTarget(label: "收纳应用", help: "从菜单栏应用中选择要收入下拉栏的项目", enabled: true,
+                        focus: focus, order: order, row: 0, column: order, allowsRightClick: false) { _ in
+                model.settingsPane = .apps
+                model.showSettings?()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func itemControl(_ item: MenuItem, index: Int, columns: Int) -> some View {
@@ -409,8 +187,8 @@ struct ShelfView: View {
         let help = image == nil ? "选择此项目的图标" : model.shelfIconDescription(for: item)
         let itemName = model.shelfItemLabel(for: item)
         let glyphSize = model.shelfGlyphSize(for: item)
-        let icon = ShelfGlyph(image: image, onClearGlass: clearGlass, treatment: model.shelfAppearance.iconTreatment,
-                              preservesOriginalInk: model.iconLibrary.hasOverride(item.bundle))
+        let icon = ShelfItemGlyph(image: image, appearance: model.shelfAppearance, style: model.itemStyle(item.bundle),
+                                  preserveOriginal: model.iconLibrary.hasOverride(item.bundle))
             .frame(maxWidth: glyphSize.width, maxHeight: glyphSize.height)
         let leadingTools = model.shelfStyle == .strip && toolsOnLeft ? toolCount : 0
         return ZStack {
@@ -444,8 +222,7 @@ struct ShelfView: View {
             .clipped()
             .accessibilityHidden(true)
             .allowsHitTesting(false)
-            .opacity(model.capturing ? 0.5 : 1)
-            ShelfTarget(label: itemName, help: help, enabled: !model.capturing,
+            ShelfTarget(label: itemName, help: help, enabled: true,
                         focus: focus, order: index + leadingTools, row: index / columns,
                         column: index % columns + leadingTools,
                         allowsRightClick: image != nil) { right in
@@ -480,7 +257,7 @@ struct ShelfView: View {
             ShelfGlyph(systemName: symbol, onClearGlass: clearGlass, treatment: model.shelfAppearance.iconTreatment, selected: selected)
                 .frame(width: 14, height: 14)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(selected && !clearGlass ? Color.accentColor.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .background(selected ? Color.accentColor.opacity(clearGlass ? 0.19 : 0.14) : .clear, in: RoundedRectangle(cornerRadius: 6))
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             ShelfTarget(label: label, help: "", enabled: true, focus: focus, order: order,
@@ -582,10 +359,13 @@ private struct ShelfTarget: NSViewRepresentable {
         proposal.replacingUnspecifiedDimensions(by: CGSize(width: 28, height: 28))
     }
     func updateNSView(_ button: ShelfButton, context: Context) {
-        button.isEnabled = enabled
-        button.toolTip = help.isEmpty ? label : "\(label)\n\(help)"
-        button.setAccessibilityLabel(label)
-        button.setAccessibilityHelp(help)
+        if button.isEnabled != enabled { button.isEnabled = enabled }
+        let tip = help.isEmpty ? label : "\(label)\n\(help)"
+        if button.toolTip != tip {
+            button.toolTip = tip
+            button.setAccessibilityLabel(label)
+            button.setAccessibilityHelp(help)
+        }
         button.callback = action
         button.allowsRightClick = allowsRightClick
         button.focusCoordinator = focus
@@ -599,7 +379,7 @@ final class ShelfButton: NSButton {
     weak var focusCoordinator: ShelfFocusCoordinator?
     var allowsRightClick = true
     private var hoverArea: NSTrackingArea?
-    private var hovered = false { didSet { needsDisplay = true } }
+    private var hovered = false { didSet { if oldValue != hovered { needsDisplay = true } } }
 
     override var acceptsFirstResponder: Bool { isEnabled }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -630,11 +410,14 @@ final class ShelfButton: NSButton {
     }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let hoverArea { removeTrackingArea(hoverArea) }
-        let area = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited],
-                                  owner: self, userInfo: nil)
-        addTrackingArea(area)
-        hoverArea = area
+        // inVisibleRect already tracks scroll and resize. Reinstalling the
+        // tracking area on every layout pass adds avoidable pointer work.
+        if hoverArea == nil {
+            let area = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited],
+                                      owner: self, userInfo: nil)
+            addTrackingArea(area)
+            hoverArea = area
+        }
         if let window {
             hovered = visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
         }

@@ -16,4 +16,19 @@ final class MenuLifetimeTests: XCTestCase {
         XCTAssertTrue(session.closed())
         XCTAssertFalse(session.closed())
     }
+    func testReopeningBeforeRehideInvalidatesTheFirstCloseEvenAfterAnotherClose() {
+        var session = MenuLifetime()
+        session.opened()
+        XCTAssertTrue(session.closed())
+        let firstClose = session
+        session.opened()
+        XCTAssertNotEqual(session, firstClose)
+        session.opened()
+        XCTAssertFalse(session.closed())
+        XCTAssertTrue(session.closed())
+        XCTAssertNotEqual(session, firstClose)
+        let latestClose = session
+        XCTAssertFalse(session.closed())
+        XCTAssertEqual(session, latestClose)
+    }
 }

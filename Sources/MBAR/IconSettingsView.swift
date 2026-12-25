@@ -7,6 +7,12 @@ struct IconSettingsView: View {
     let bundle: String
     let name: String
     let dismiss: () -> Void
+    var readWithReveal: (() async throws -> NativeIconPreview)?
+    var shelfAppearance: ShelfAppearance?
+    var globalScale: Double = 1
+    var itemStyle: Binding<ShelfItemStyle>?
+    @State private var editingStyle = false
+    @State private var readTask: Task<Void, Never>?
     @State private var selected: IconCandidate?
     @State private var imported: IconDecodedImage?
     @State private var native: NativeIconPreview?
@@ -37,19 +43,43 @@ struct IconSettingsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
                     Text(hasDraft ? "预览 · 未保存" : "当前图标").font(.headline)
-                    InfoButton(label: "图标预览说明", detail: "此处预览保存的静态图标。可在下拉栏设置中启用原生图标刷新。")
+                    InfoButton(label: "图标预览说明", detail: "前两格显示原始选择在浅色和深色上的效果。下拉栏还会应用“外观”中的单色、前景色和不透明度设置。")
                 }
                 HStack(spacing: 10) {
-                    sample(dark: false)
-                    sample(dark: true)
-                    Spacer(minLength: 0)
+                    let image = preview
+                    sample(image, dark: false)
+                    sample(image, dark: true)
+                    if let appearance = shelfAppearance, let itemStyle {
+                        VStack(spacing: 5) {
+                            let resolved = itemStyle.wrappedValue.resolving(appearance)
+                            let size = ShelfMetrics.glyphSize(image?.size, scale: itemStyle.wrappedValue.scale ?? globalScale)
+                            ShelfItemGlyph(image: image, appearance: appearance, style: itemStyle.wrappedValue,
+                                           preserveOriginal: hasDraft || library.hasOverride(bundle))
+                                .frame(width: min(112, size.width), height: min(38, size.height))
+                                .frame(width: 112, height: 38)
+                                .background(sampleBase(resolved), in: RoundedRectangle(cornerRadius: 7))
+                            Text(itemStyle.wrappedValue.isInherited ? "下拉栏配色" : "已单独设置").font(.caption).foregroundStyle(.secondary)
+                        }.help("模拟下拉栏前景色。实际效果随背景和玻璃材质变化。")
+                        Spacer()
+                        Button("单独设置…") { editingStyle = true }
+                            .disabled(working)
+                            .accessibilityLabel("单独设置此应用的下拉栏配色、大小和不透明度")
+                            .popover(isPresented: $editingStyle, arrowEdge: .bottom) {
+                                ShelfItemStyleEditor(name: name, image: image, appearance: appearance,
+                                    globalScale: globalScale, preserveOriginal: hasDraft || library.hasOverride(bundle),
+                                    draft: itemStyle.wrappedValue, cancel: { editingStyle = false }, save: { style in
+                                        itemStyle.wrappedValue = style
+                                        editingStyle = false
+                                    })
+                            }
+                    }
                 }
                 if hasDraft {
                     HStack {
                         Text("显示方式")
                         Picker("显示方式", selection: $mode) {
                             Text("保留原色").tag(IconDisplayMode.original)
-                            Text("随菜单栏着色").tag(IconDisplayMode.template)
+                            Text("随下拉栏着色").tag(IconDisplayMode.template)
                         }.labelsHidden().pickerStyle(.segmented).frame(width: 250)
                     }
                 }
@@ -69,16 +99,21 @@ struct IconSettingsView: View {
             }
             HStack(spacing: 8) {
                 Button("导入图片…", action: importFile).disabled(working || entry.state == .multiple)
-                Button("读取当前原生图标", action: captureNative)
+                Button(readWithReveal == nil ? "读取当前原生图标" : "临时显示并读取", action: captureNative)
                     .disabled(working || !library.canCaptureNative(bundle))
-                InfoButton(label: "读取原生图标说明", detail: "读取系统菜单栏中当前可见的图标，需要屏幕录制权限。保存后使用静态快照。")
+                InfoButton(label: "读取原生图标说明", detail: readWithReveal == nil
+                    ? "读取系统菜单栏中当前可见的图标，需要屏幕录制权限。保存后使用静态快照。"
+                    : "只临时显示此应用，读取后恢复隐藏。需要屏幕录制权限，确认保存后才替换原图标。")
+                if readTask != nil { Button("取消读取") { readTask?.cancel() } }
                 Spacer()
             }
-            ScrollView {
-                if entry.candidates.isEmpty {
-                    Text(entry.scanning ? "正在寻找图标…" : (entry.state == .multiple ? "同一应用的多个菜单图标暂不支持单独适配。" : "没有找到候选图标。可导入图片或读取原生图标。"))
-                        .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 110).padding(16)
-                } else {
+            if entry.candidates.isEmpty {
+                Text(emptyCandidateMessage)
+                    .font(.callout).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 42)
+                    .padding(10).settingsGroup()
+            } else {
+                ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
                         ForEach(entry.candidates) { candidate in
                             Button {
@@ -99,7 +134,7 @@ struct IconSettingsView: View {
                                                 Image(systemName: "exclamationmark.circle").foregroundStyle(.secondary)
                                             }
                                             if selected?.id == candidate.id {
-                                                Image(systemName: "checkmark.circle.fill").foregroundStyle(.teal)
+                                                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.mbarAccent)
                                             }
                                         }.padding(7)
                                     }
@@ -110,8 +145,8 @@ struct IconSettingsView: View {
                                 .disabled(working)
                         }
                     }.padding(2)
-                }
-            }.frame(height: needsCaptureAuthorization ? 110 : 180)
+                }.frame(height: needsCaptureAuthorization ? 110 : 180)
+            }
             if !entry.message.isEmpty { Text(entry.message).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             if needsCaptureAuthorization {
                 VStack(alignment: .leading, spacing: 8) {
@@ -172,12 +207,13 @@ struct IconSettingsView: View {
                 Spacer()
                 if working { ProgressView().controlSize(.small) }
                 Button(native != nil ? "使用原生快照" : (imported == nil ? "使用此图标" : "使用自定义图片"), action: save)
-                    .buttonStyle(.borderedProminent).tint(.teal)
+                    .buttonStyle(.borderedProminent).tint(Color.mbarAccent)
                     .disabled(working || !hasDraft || library.storageError != nil)
             }
         }.padding(22).frame(width: 600)
             .interactiveDismissDisabled(hasDraft || working)
             .onAppear { library.scanCandidates(bundle) }
+            .onDisappear { readTask?.cancel() }
             .alert("恢复自动匹配？", isPresented: $confirmsReset) {
                 Button("取消", role: .cancel) {}
                 Button("恢复") { perform { try library.reset(bundle) } }
@@ -200,11 +236,27 @@ struct IconSettingsView: View {
     private func requestDismiss() {
         if hasDraft { confirmsDismiss = true } else { dismiss() }
     }
-    private func sample(dark: Bool) -> some View {
+    private var emptyCandidateMessage: String {
+        if entry.scanning { return "正在寻找图标…" }
+        if entry.state == .multiple { return "同一应用的多个菜单图标暂不支持单独适配。" }
+        if entry.image != nil { return "没有其他候选图标" }
+        return library.canCaptureNative(bundle)
+            ? "没有找到候选图标。可导入图片或读取原生图标。"
+            : "没有找到候选图标。可导入图片。"
+    }
+    private func sampleBase(_ appearance: ShelfAppearance) -> Color {
+        if appearance.material == .color { return appearance.tint.color }
+        if appearance.iconTreatment == .lightInk { return Color(white: 0.12) }
+        if appearance.iconTreatment == .darkInk { return Color(white: 0.94) }
+        return Color(nsColor: .controlBackgroundColor)
+    }
+    private func sample(_ preview: NSImage?, dark: Bool) -> some View {
         HStack(spacing: 16) {
             if let preview {
-                Image(nsImage: preview).frame(width: 30, height: 28)
-                Image(nsImage: preview).resizable().scaledToFit().frame(width: 48, height: 44)
+                Image(nsImage: preview).resizable().interpolation(.high).scaledToFit()
+                    .frame(width: min(30, preview.size.width), height: min(28, preview.size.height))
+                    .frame(width: 30, height: 28)
+                Image(nsImage: preview).resizable().interpolation(.high).scaledToFit().frame(width: 48, height: 44)
             } else { Image(systemName: "circle.dotted").frame(width: 94, height: 44) }
         }.foregroundStyle(dark ? .white : .black).padding(10)
             .background(dark ? Color(white: 0.14) : Color(white: 0.94), in: RoundedRectangle(cornerRadius: 9))
@@ -227,12 +279,16 @@ struct IconSettingsView: View {
     }
     private func captureNative() {
         working = true; message = nil
-        Task { @MainActor in
-            defer { working = false }
+        readTask = Task { @MainActor in
+            defer { working = false; readTask = nil }
             do {
-                let result = try await library.nativePreview(bundle)
+                let result: NativeIconPreview
+                if let readWithReveal { result = try await readWithReveal() }
+                else { result = try await library.nativePreview(bundle) }
+                try Task.checkCancellation()
                 native = result; selected = nil; imported = nil; mode = result.prepared.mode; needsCaptureAuthorization = false
-            } catch {
+            } catch is CancellationError { message = "已取消读取" }
+            catch {
                 needsCaptureAuthorization = ScreenCaptureAccess.isPermissionDenied(error)
                 message = needsCaptureAuthorization ? "macOS 尚未允许当前 MBAR 进程采集菜单栏画面。" : error.localizedDescription
             }

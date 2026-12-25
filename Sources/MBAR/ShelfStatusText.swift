@@ -5,59 +5,106 @@ import ApplicationServices
     static let bundleID = "io.github.clash-verge-rev.clash-verge-rev"
     static let sourceDescription = "Clash Verge Rev · 辅助功能实时网速"
 
-    func samples(for items: [MenuItem], library: IconLibrary) async -> [String: ShelfLiveImage] {
-        let candidates = items.filter { $0.bundle == Self.bundleID }
-        guard candidates.count == 1, let item = candidates.first,
-              let glyph = library.verifiedStatusGlyph(for: item), !Task.isCancelled else { return [:] }
+    private let readTitle: @MainActor (MenuItem) async -> String?
 
-        let title = await Task.detached(priority: .utility) {
-            Self.currentTitle(of: item)
-        }.value
-        guard !Task.isCancelled, let title, library.verifiedStatusGlyph(for: item) === glyph else { return [:] }
-        let lines = Self.rateLines(title)
-        guard !lines.isEmpty else { return [:] }
-        return [item.id: ShelfLiveImage(Self.render(glyph, lines: lines), item: item,
-                                       source: Self.sourceDescription, value: lines.joined(separator: "，"))]
+    init(readTitle: (@MainActor (MenuItem) async -> String?)? = nil) {
+        self.readTitle = readTitle ?? { item in
+            let request = Task.detached(priority: .utility) { Self.currentTitle(of: item) }
+            return await withTaskCancellationHandler {
+                await request.value
+            } onCancel: { request.cancel() }
+        }
+    }
+
+    static func canRead(_ item: MenuItem, library: IconLibrary) -> Bool {
+        !library.hasOverride(item.bundle)
+            && (library.verifiedStatusGlyph(for: item) != nil || !metricLines(item.title).isEmpty)
+    }
+
+    func samples(for items: [MenuItem], library: IconLibrary,
+                 previous: [String: ShelfLiveImage]) async -> [String: ShelfLiveImage] {
+        var result: [String: ShelfLiveImage] = [:]
+        for item in items {
+            guard !Task.isCancelled else { return [:] }
+            // Only query other processes that exposed a recognized metric in
+            // the last discovery pass. Never render arbitrary AX titles.
+            guard Self.canRead(item, library: library) else { continue }
+            let glyph = library.verifiedStatusGlyph(for: item)
+            let title = await readTitle(item)
+            guard !Task.isCancelled, let title, !library.hasOverride(item.bundle),
+                  library.verifiedStatusGlyph(for: item) === glyph else { continue }
+            let lines = glyph == nil ? Self.metricLines(title) : Self.rateLines(title)
+            guard !lines.isEmpty else { continue }
+            let source = glyph == nil ? "辅助功能实时读数" : Self.sourceDescription
+            let value = lines.joined(separator: "，")
+            if let last = previous[item.id], last.belongs(to: item), last.statusGlyph === glyph,
+               last.source == source, last.value == value {
+                result[item.id] = last
+                continue
+            }
+            result[item.id] = ShelfLiveImage(Self.render(glyph, lines: lines), item: item,
+                                              source: source, value: value, statusGlyph: glyph)
+        }
+        return result
+    }
+
+    private static let ratePattern = #"^(?:[↑↓⬆⬇▲▼]\s*)?[0-9]{1,8}(?:[.,][0-9]{1,3})?\s*(?:[KMGT](?:i?B)?|B)/s$"#
+    private static let metricPattern: String = {
+        let metric = #"(?:CPU|GPU|RAM|MEM|Memory|Battery|内存|电量|电池)"#
+        let percent = #"(?:100(?:[.,]0{1,2})?|[0-9]{1,2}(?:[.,][0-9]{1,2})?)\s*%"#
+        return "^(?:\(metric)\\s*[:：]?\\s*\(percent)|\(percent)\\s*\(metric))$"
+    }()
+
+    static func metricLines(_ title: String) -> [String] { readings(title, ratesOnly: false) }
+    static func rateLines(_ title: String) -> [String] { readings(title, ratesOnly: true) }
+
+    private static func readings(_ title: String, ratesOnly: Bool) -> [String] {
+        guard title.utf8.count <= 96 else { return [] }
+        let percent = !ratesOnly && title.contains("%")
+        // Most hidden items expose only an app name. Avoid splitting and
+        // regular expression work for those titles on every status refresh.
+        guard percent || title.contains("/s") else { return [] }
+        let lines = title.split(whereSeparator: { $0 == "|" || $0.isNewline })
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        guard (1...2).contains(lines.count) else { return [] }
+        let pattern = percent ? metricPattern : ratePattern
+        let options: String.CompareOptions = percent ? [.regularExpression, .caseInsensitive] : .regularExpression
+        return lines.allSatisfy { $0.range(of: pattern, options: options) != nil } ? lines : []
     }
 
     /// Recheck only this app and its sole status item. Treat disappearance, replacement
     /// (including a new element at the old index), and an unreadable AX title as unavailable.
     private nonisolated static func currentTitle(of item: MenuItem) -> String? {
-        guard AXIsProcessTrusted(),
+        guard !Task.isCancelled, AXIsProcessTrusted(),
               let process = NSRunningApplication(processIdentifier: item.pid),
               process.bundleIdentifier == item.bundle, !process.isTerminated else { return nil }
         let root = AXUIElementCreateApplication(item.pid)
         AXUIElementSetMessagingTimeout(root, 0.15)
-        guard let bar = MenuDiscovery.attribute(root, kAXExtrasMenuBarAttribute),
+        guard !Task.isCancelled, let bar = MenuDiscovery.attribute(root, kAXExtrasMenuBarAttribute),
               CFGetTypeID(bar) == AXUIElementGetTypeID() else { return nil }
         let extras = bar as! AXUIElement
         AXUIElementSetMessagingTimeout(extras, 0.15)
+        guard !Task.isCancelled else { return nil }
         let children = MenuDiscovery.children(extras)
-        guard children.count == 1, let leaf = children.first, CFEqual(leaf, item.element) else { return nil }
+        guard !Task.isCancelled, children.count == 1, let leaf = children.first, CFEqual(leaf, item.element) else { return nil }
         AXUIElementSetMessagingTimeout(leaf, 0.15)
         return MenuDiscovery.attribute(leaf, kAXTitleAttribute) as? String
     }
 
-    static func rateLines(_ title: String) -> [String] {
-        guard title.utf8.count <= 96 else { return [] }
-        let lines = title.split(whereSeparator: { $0 == "|" || $0.isNewline })
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-        guard (1...2).contains(lines.count) else { return [] }
-        let rate = #"^(?:[↑↓⬆⬇▲▼]\s*)?[0-9]{1,8}(?:[.,][0-9]{1,3})?\s*(?:[KMGT](?:i?B)?|B)/s$"#
-        return lines.allSatisfy { $0.range(of: rate, options: .regularExpression) != nil } ? lines : []
-    }
-
-    static func render(_ icon: NSImage, lines: [String]) -> NSImage {
+    static func render(_ icon: NSImage?, lines: [String]) -> NSImage {
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .medium), .foregroundColor: NSColor.black
         ]
         let width = ceil(lines.map { ($0 as NSString).size(withAttributes: attributes).width }.max() ?? 0)
-        let size = NSSize(width: icon.size.width + 4 + width, height: 24)
+        let textX = icon.map { $0.size.width + 4 } ?? 0
+        let size = NSSize(width: textX + width, height: 24)
         let output = NSImage(size: size, flipped: false) { _ in
-            icon.draw(in: NSRect(x: 0, y: (size.height - icon.size.height) / 2, width: icon.size.width, height: icon.size.height))
+            if let icon {
+                icon.draw(in: NSRect(x: 0, y: (size.height - icon.size.height) / 2, width: icon.size.width, height: icon.size.height))
+            }
             for (index, line) in lines.enumerated() {
                 let y: CGFloat = lines.count == 1 ? 6 : (index == 0 ? 12 : 1)
-                (line as NSString).draw(at: NSPoint(x: icon.size.width + 4, y: y), withAttributes: attributes)
+                (line as NSString).draw(at: NSPoint(x: textX, y: y), withAttributes: attributes)
             }
             return true
         }

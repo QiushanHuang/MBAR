@@ -16,7 +16,8 @@ import SwiftUI
         }, release: { _ in })
         let defaults = UserDefaults(suiteName: directory.lastPathComponent)!
         defer { defaults.removePersistentDomain(forName: directory.lastPathComponent) }
-        let model = AppModel(hiding: HidingService(runtime: runtime), iconLibrary: IconLibrary(directory: directory), defaults: defaults)
+        let model = AppModel(hiding: HidingService(runtime: runtime), iconLibrary: IconLibrary(directory: directory),
+                             defaults: defaults, isAccessibilityTrusted: { true })
         let identifier = Bundle.main.bundleIdentifier ?? ""
         let noPermission = identifier.hasSuffix(".Permission")
         let activeWithoutSelection = identifier.hasSuffix(".ActiveEmpty")
@@ -25,6 +26,8 @@ import SwiftUI
         }
         let previewStyle = option("--shelf-preview=").flatMap(ShelfStyle.init(rawValue:))
         let showShelf = identifier.hasSuffix(".Shelf") || previewStyle != nil
+        if let pane = option("--settings-pane=").flatMap(SettingsPane.init(rawValue:)) { model.settingsPane = pane }
+        if let preset = option("--appearance-preset=") { model.selectShelfPreset(preset) }
         model.trusted = !noPermission
         model.hideRequested = activeWithoutSelection
         model.policy = activeWithoutSelection ? ShelfPolicy() : ShelfPolicy(assignments: [
@@ -45,7 +48,6 @@ import SwiftUI
         }
         if showShelf {
             model.shelfStyle = previewStyle ?? .strip
-            if let preset = option("--appearance-preset=") { model.selectShelfPreset(preset) }
             if let side = option("--shelf-tools=").flatMap(ShelfToolsSide.init(rawValue:)) { model.shelfToolsSide = side }
             if let scale = option("--shelf-scale=").flatMap(Double.init) { model.shelfIconScale = scale }
             let symbols = ["moon.stars.fill", "arrow.triangle.2.circlepath", "music.note", "calendar", "cloud.sun", "note.text"]
@@ -59,19 +61,18 @@ import SwiftUI
                                                   available: CGSize(width: 550, height: 400), showsLock: model.shelfLock.showsButton,
                                                   scale: model.shelfIconScale, tallestGlyphHeight: model.shelfMaxGlyphHeight)
                              : CGSize(width: 620, height: 660)
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
-                              styleMask: showShelf ? [.borderless] : [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.title = showShelf ? "MBAR 下拉栏 · 开发预览" : "MBAR 设置 · 开发预览"
+        let window = showShelf
+            ? NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+            : SettingsWindow(model: model)
         window.isReleasedWhenClosed = false
         if identifier.hasSuffix(".Dark") { window.appearance = NSAppearance(named: .darkAqua) }
         if showShelf {
+            window.title = "MBAR 下拉栏 · 开发预览"
             window.backgroundColor = .clear
             window.isOpaque = false
             let host = ShelfHostingView(rootView: ShelfView(model: model, width: size.width, height: size.height))
             window.contentView = ShelfBackdrop(frame: NSRect(origin: .zero, size: size),
                                                configuration: model.shelfAppearance, content: host)
-        } else {
-            window.contentView = NSHostingView(rootView: SettingsView(model: model))
         }
         window.center()
         window.makeKeyAndOrderFront(nil)

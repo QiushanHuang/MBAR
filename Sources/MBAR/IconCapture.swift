@@ -9,7 +9,9 @@ struct CapturedIcons {
 }
 // A still of the menu bar only: no desktop/windows, audio, recording stream or files.
 @MainActor final class IconCapture {
-    func capture(_ items: [MenuItem], recordGeometry: Bool = true) async -> CapturedIcons {
+    enum Purpose { case snapshot, live }
+    func capture(_ items: [MenuItem], purpose: Purpose = .snapshot) async -> CapturedIcons {
+        guard !items.isEmpty, !Task.isCancelled else { return .init(images: [:]) }
         do {
           return try await ScreenCaptureAccess.shared.perform {
             let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
@@ -27,27 +29,32 @@ struct CapturedIcons {
                 let filter = SCContentFilter(display: display, including: [SCWindow]())
                 if #available(macOS 14.2, *) { filter.includeMenuBar = true }
                 let scale = CGFloat(filter.pointPixelScale)
-                let height = relevant.compactMap(\.frame).map { $0.maxY - display.frame.minY }.max() ?? 33
+                // Passive refresh requests only the span occupied by the
+                // selected visible items. Still one capture per display.
+                guard let strip = SnapshotStrip(items: relevant.compactMap(\.frame), display: display.frame,
+                                                 scale: scale, fullWidth: purpose == .snapshot) else { continue }
                 let config = SCStreamConfiguration()
-                config.sourceRect = CGRect(x: 0, y: 0, width: display.frame.width, height: height)
-                config.width = Int(display.frame.width * scale)
-                config.height = Int(height * scale)
+                config.sourceRect = strip.sourceRect
+                config.width = Int(strip.pixels.width)
+                config.height = Int(strip.pixels.height)
                 config.showsCursor = false; config.capturesAudio = false
                 // ScreenCaptureKit defaults to a clear background.
                 config.shouldBeOpaque = false
                 config.ignoreShadowsDisplay = true
                 let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
                 try Task.checkCancellation()
-                geometry.append("display=\(display.frame) scale=\(scale) strip=\(config.sourceRect) image=\(image.width)x\(image.height) items=\(relevant.count)")
+                guard image.width == config.width, image.height == config.height else { continue }
+                if purpose == .snapshot {
+                    geometry.append("display=\(display.frame) scale=\(scale) strip=\(config.sourceRect) image=\(image.width)x\(image.height) items=\(relevant.count)")
+                }
                 for item in relevant {
                     guard let frame = item.frame,
-                          let crop = SnapshotCrop.rect(item: frame, display: display.frame, scale: scale),
-                          CGRect(x: 0, y: 0, width: image.width, height: image.height).contains(crop),
+                          let crop = strip.crop(for: frame),
                           let cg = image.cropping(to: crop), Self.hasPixels(cg) else { continue }
                     output[item.id] = NSImage(cgImage: cg, size: frame.size)
                 }
             }
-            if recordGeometry { UserDefaults.standard.set(geometry, forKey: "lastCaptureGeometry") }
+            if purpose == .snapshot { UserDefaults.standard.set(geometry, forKey: "lastCaptureGeometry") }
             return CapturedIcons(images: output, failure: output.isEmpty && !items.isEmpty ? "系统没有返回可用图标快照，请刷新后重试。" : nil)
           }
         } catch is CancellationError { return .init(images: [:], failure: nil) }

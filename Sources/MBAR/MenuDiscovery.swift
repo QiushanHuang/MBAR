@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 import MBARCore
 
-struct MenuItem {
+struct MenuItem: Equatable {
     let id: String
     let bundle: String
     let name: String
@@ -10,6 +10,11 @@ struct MenuItem {
     let pid: pid_t
     let element: AXUIElement
     var frame: CGRect? // Quartz coordinates, refreshed before using.
+
+    static func == (lhs: MenuItem, rhs: MenuItem) -> Bool {
+        lhs.id == rhs.id && lhs.bundle == rhs.bundle && lhs.pid == rhs.pid && lhs.title == rhs.title
+            && lhs.name == rhs.name && lhs.frame == rhs.frame && CFEqual(lhs.element, rhs.element)
+    }
 }
 struct MenuSnapshot {
     var items: [MenuItem]
@@ -60,7 +65,20 @@ final class MenuDiscovery: @unchecked Sendable {
         }
         return [] // Never confuse an application's File/Edit menu with status items.
     }
+    static func statusTitle(fallback: String, read: (String) -> String?) -> String {
+        for key in [kAXTitleAttribute, kAXDescriptionAttribute, kAXIdentifierAttribute] {
+            if let value = read(key), !value.isEmpty { return value }
+        }
+        return fallback
+    }
+
     func scan(completion: @escaping (MenuSnapshot) -> Void) {
+        scan(includeGeometry: true, completion: completion)
+    }
+
+    /// Only diagnostics need the host geometry here. Clicks and native reads
+    /// always validate fresh frames; a scan-time rectangle cannot authorize them.
+    func scan(includeGeometry: Bool, completion: @escaping (MenuSnapshot) -> Void) {
         queue.async {
             guard AXIsProcessTrusted() else {
                 DispatchQueue.main.async { completion(MenuSnapshot(items: [], error: "请先在系统设置中允许 MBAR 使用辅助功能。")) }; return
@@ -69,7 +87,7 @@ final class MenuDiscovery: @unchecked Sendable {
             var items: [MenuItem] = []
             var frames: [pid_t: [CGRect]] = [:]
             // macOS 27 hosts status items in MenuBarAgent. Its groups supply actual on-screen geometry.
-            if let agent = apps.first(where: { $0.bundleIdentifier == "com.apple.MenuBarAgent" }) {
+            if includeGeometry, let agent = apps.first(where: { $0.bundleIdentifier == "com.apple.MenuBarAgent" }) {
                 let root = AXUIElementCreateApplication(agent.processIdentifier)
                 AXUIElementSetMessagingTimeout(root, 0.2)
                 for window in Self.children(root) where Self.role(window) == kAXWindowRole {
@@ -90,9 +108,9 @@ final class MenuDiscovery: @unchecked Sendable {
                 let leaves = Self.extras(root)
                 for (index, leaf) in leaves.enumerated() {
                     AXUIElementSetMessagingTimeout(leaf, 0.2)
-                    let title = [kAXTitleAttribute, kAXDescriptionAttribute, kAXIdentifierAttribute].compactMap {
+                    let title = Self.statusTitle(fallback: app.localizedName ?? bundle) {
                         Self.attribute(leaf, $0) as? String
-                    }.first(where: { !$0.isEmpty }) ?? app.localizedName ?? bundle
+                    }
                     // One item can have one group per screen. Multiple-item apps are disambiguated by AX action, not guessed coordinates.
                     let frame = leaves.count == 1 ? frames[app.processIdentifier]?.first : nil
                     items.append(MenuItem(id: "\(bundle)#\(index)", bundle: bundle, name: app.localizedName ?? bundle,

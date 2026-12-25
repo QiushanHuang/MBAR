@@ -14,9 +14,10 @@ swift test -c release
 
 Keep verified menu-bar resource adapters explicit. Label heuristic matches and
 user-imported images separately; incomplete or ambiguous scans must not auto-select.
-Source rules: no app-icon fallback in the shelf,
-no hidden screen expansion to collect artwork, and no execution of another app's
-binary. Native capture must be an explicit user request. Use ScreenCaptureKit's
+Do not substitute application icons for missing menu artwork or execute another
+app's binary. Passive refresh must never change visibility. Only an explicitly
+requested snapshot or batch fill may reveal a collected app, one at a time.
+Restore hiding on success, cancellation and failure. Use ScreenCaptureKit's
 result as the authority; a negative preflight alone must not block that request.
 Include focused tests for resource parsers or policy changes. Private API
 and physical multi-display behavior require manual checks beyond unit tests.
@@ -31,8 +32,9 @@ upstream notices. See [CONTRIBUTORS.md](CONTRIBUTORS.md).
 公开诊断信息前移除个人应用标识和路径。使用上述命令构建和测试。
 
 图标适配需明确来源，区分已验证适配、自动匹配、用户选择和自定义图片。
-扫描不完整或候选歧义时不能自动采用；不用应用 logo 自动替代菜单图标、不为获取图标展开系统栏、
-不执行其他应用的二进制。原生采集必须由用户主动触发，以 ScreenCaptureKit 的实际结果判断授权，
+扫描不完整或候选歧义时不能自动采用；不用应用 logo 自动替代菜单图标、不执行其他应用的二进制。
+被动刷新不得改变可见性。只有用户明确发起的单项快照或批量补全可以逐个临时显示指定的收纳应用，
+成功、取消或失败后均须恢复隐藏。以 ScreenCaptureKit 的实际结果判断授权，
 不能仅凭旧预检值阻断请求。资源解析和策略变更需提供针对性测试；
 私有接口及真实多显示器行为仍需手动验证。PR 请说明问题、修改、验证及限制。
 贡献采用项目的 GPL-3.0 许可，并保留上游署名。

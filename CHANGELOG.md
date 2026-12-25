@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.8.1](docs/releases/v0.8.1.md#english) — 2026-12-26
+
+Build 29 · First public release since [0.7.7](docs/releases/v0.7.7.md). Includes the changes in the two development builds below.
+
+### Added
+
+- Search apps by name or bundle ID, filter by visibility and use ⌘1–3 to navigate Settings. Choose compact, standard or roomy spacing.
+- Preview the same shelf on light and dark backgrounds. Choose from 12 presets, solid fills and gradients, custom colors, independent background and icon opacity, outlines and corner shapes.
+- Override color, size and opacity per app. These choices survive preset changes without replacing the source image.
+- Arrange shelf items by dragging, save an order snapshot or follow macOS. Applying a system layout requires confirmation and backs up affected positions.
+- Fill missing icons individually or in a batch. Batch capture saves each successful crop. Live refresh can show recognized status values exposed through Accessibility.
+
+### Fixed
+
+- Corrected the size-dependent fading of focused glass icons and labels. Quiet Glass now shares one adaptive foreground across the shelf by default. Original artwork and partial status indicators retain their detail.
+- Restored click targets on fully transparent tinted glass. The appearance preview now respects the latest icon selection even after the shelf closes.
+- Removed idle click monitors and redundant updates, reused unchanged bitmaps and avoided polling when no item can provide a live image or value.
+
+[Upgrade notes, controls and validation](docs/releases/v0.8.1.md) · [Compare with v0.7.7](https://github.com/QiushanHuang/MBAR/compare/v0.7.7...v0.8.1)
+
+## 0.8.0 (development build 28)
+
+- Follow the system menu bar or arrange the shelf by dragging. Save a shelf snapshot and restore it later. The separate system layout editor backs up the affected positions before applying a confirmed change and checks for conflicts.
+- Capture a single collected icon on demand or select missing icons for sequential capture. MBAR temporarily shows only the selected app and restores hiding before saving. Supported status items can show live CPU, memory, battery or transfer rate text when native refresh is enabled.
+
+## 0.7.8 (development build 27)
+
+- Quiet Glass now chooses one foreground color per icon or label and softens text showing through the shelf. The appearance editor previews light and dark pages and lets you switch off the extra contrast. Existing custom presets keep their settings.
+- Choose how long a temporarily revealed icon stays visible after its native menu closes. With native refresh enabled and the shelf still open, MBAR tries to refresh that icon before it disappears. The snapshot lasts only for the current shelf session.
+
 ## 0.7.7 — 2026-11-27
 
 - The **静透** preset uses the original clear glass in its Settings-focused appearance, including its color transmission and refractive rim. Unlocking the shelf keeps that appearance. All materials share the same outer corners across shelf layouts.
@@ -82,6 +112,36 @@ artwork, limited adapters and physical-display compatibility limits are document
 in the README. Local prototype versions before 0.4.0 were not GitHub releases.
 
 ## 中文
+
+### [0.8.1](docs/releases/v0.8.1.md#中文) — 2026-12-26
+
+构建 29 是继 [0.7.7](docs/releases/v0.7.7.md) 之后的首个公开版本，包含下方两个开发构建的改动。
+
+#### 新增
+
+- 在设置中按应用名或标识符搜索，按显示方式筛选，用 ⌘1–3 切换页面。下拉栏间距有紧凑、标准、宽松三档。
+- 同时预览同一组图标在深浅背景上的效果。提供 12 款预设，支持纯色、渐变、自选颜色、独立的图标与背景不透明度、边框和圆角。
+- 可为单个应用单独设置配色、大小和不透明度。切换预设后仍生效，原图保持不变。
+- 支持拖动排序、保存下拉栏顺序快照和跟随系统顺序。改动系统图标位置需单独确认，写入前自动备份。
+- 支持单项读取与批量补全。批量模式逐项保存可用快照。实时刷新可显示应用通过辅助功能提供的状态值。
+
+#### 修复
+
+- 修复玻璃下拉栏获得焦点后图标随尺寸变灰的问题。「静透」默认整栏统一取色，保留原彩图标及半透明状态点。
+- 修复全透明着色玻璃的点击穿透。关闭下拉栏后更换图标，外观预览现在会显示最新选择。
+- 移除空闲时的点击监听，复用未变化的位图，没有可刷新项目时停止轮询。
+
+[升级、操作与验证](docs/releases/v0.8.1.md) · [与 v0.7.7 对比](https://github.com/QiushanHuang/MBAR/compare/v0.7.7...v0.8.1)
+
+### 0.8.0（开发构建 28）
+
+- 下拉栏支持按名称、跟随系统或自定义顺序，可拖动排序、保存和恢复快照。系统菜单栏单独编辑，确认后才更新偏好位置，写入前自动备份并检查冲突。
+- 支持按需临时显示并读取单个收纳图标，也可以勾选缺失图标逐个补全。开启原生刷新后，支持从应用公开的辅助功能标题中读取明确标注的 CPU、内存、电量和网速。
+
+### 0.7.8（开发构建 27）
+
+- 「静透」预设默认按整枚图标或整段文字选择黑白前景，并弱化透过玻璃的网页文字。外观编辑器新增浅色和深色预览，可关闭「增强可读性」。已保存的自定义预设沿用原设置。
+- 可设置原生菜单关闭后等待多久再隐藏临时显示的图标。开启「刷新可见的原生图标」且下拉栏仍打开时，MBAR 会尝试在图标隐藏前更新一次，关闭下拉栏后释放快照。
 
 ### 0.7.7 — 2026-11-27
 

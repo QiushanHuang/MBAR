@@ -17,7 +17,7 @@ private extension EnvironmentValues {
 }
 
 private enum InkRegion {
-    case artwork(Anchor<CGRect>, AnyView, scrolling: Bool)
+    case artwork(Anchor<CGRect>, AnyView, opacity: Double, scrolling: Bool)
     case viewport(Anchor<CGRect>)
 }
 
@@ -84,7 +84,15 @@ private struct MaterialInkField: NSViewRepresentable {
             } else {
                 let majority = CIFilter.colorThreshold()
                 majority.threshold = 0.5
-                contentFilters = sampling + [majority, CIFilter.colorInvert()]
+                // Active NSGlassEffectView has size-dependent coverage. Use only
+                // its *polarity*. The artwork mask supplies alpha exactly once.
+                let ink = CIFilter.colorMatrix()
+                ink.rVector = CIVector(x: -1, y: 0, z: 0, w: 0)
+                ink.gVector = CIVector(x: 0, y: -1, z: 0, w: 0)
+                ink.bVector = CIVector(x: 0, y: 0, z: -1, w: 0)
+                ink.aVector = CIVector(x: 0, y: 0, z: 0, w: 0)
+                ink.biasVector = CIVector(x: 1, y: 1, z: 1, w: 1)
+                contentFilters = sampling + [majority, ink]
             }
         }
     }
@@ -120,8 +128,8 @@ extension View {
     }
 
     func shelfInk(clearGlass: Bool, treatment: ShelfIconTreatment,
-                  secondary: Bool = false, selected: Bool = false) -> some View {
-        ShelfInk(content: self, clearGlass: clearGlass, treatment: treatment, secondary: secondary, selected: selected)
+                  secondary: Bool = false, selected: Bool = false, glyph: Bool = false) -> some View {
+        ShelfInk(content: self, clearGlass: clearGlass, treatment: treatment, secondary: secondary, selected: selected, glyph: glyph)
     }
 }
 
@@ -131,28 +139,107 @@ private struct ShelfInk<Shape: View>: View {
     let treatment: ShelfIconTreatment
     let secondary: Bool
     let selected: Bool
+    let glyph: Bool
+    @Environment(\.shelfPalette) private var palette
     @Environment(\.collectsShelfInk) private var collects
     @Environment(\.scrollingShelfInk) private var scrolling
     @Environment(\.accessibilityReduceTransparency) private var reduced
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
 
+    private var ink: ShelfTint {
+        if treatment == .custom { return palette?.iconTint ?? .sea }
+        let applied = treatment == .automatic
+            ? palette?.automaticInk(darkSystem: scheme == .dark, opaque: reduced || contrast == .increased) ?? .system
+            : treatment
+        let dark = applied == .darkInk || (applied == .system && scheme == .light)
+        return dark ? .black : .white
+    }
+
     var body: some View {
-        if clearGlass && !reduced && collects && treatment == .automatic {
-            // A clear foreground keeps a single layout and its accessible labels.
+        let strength = contrast == .increased ? 1 : (glyph ? palette?.iconOpacity ?? 1 : secondary ? 0.86 : 1)
+        if !reduced && collects && treatment == .automatic {
             content.foregroundStyle(Color.clear)
                 .anchorPreference(key: ShelfInkRegions.self, value: .bounds) { anchor in
-                    [.artwork(anchor, AnyView(content.foregroundStyle(.white)
-                        .opacity(secondary && contrast != .increased ? 0.91 : 1)), scrolling: scrolling)]
+                    [.artwork(anchor, AnyView(content.foregroundStyle(.white)), opacity: strength, scrolling: scrolling)]
                 }
-        } else if clearGlass && treatment != .automatic {
-            let dark = treatment == .darkInk || (treatment == .system && scheme == .light)
-            content.foregroundStyle(dark ? Color.black : Color.white)
-                .opacity(secondary && contrast != .increased ? 0.86 : 1)
-                .shadow(color: (dark ? Color.white : Color.black).opacity(0.85), radius: 0.85, y: 0.5)
+        } else if palette != nil || treatment != .automatic {
+            let tint = ink
+            let halo = (clearGlass || palette?.samplesBackground == true) && !reduced
+            content.foregroundStyle(tint.color)
+                .shadow(color: (tint.luminance < 0.179 ? Color.white : Color.black).opacity(halo ? 0.82 : 0),
+                        radius: halo ? 0.85 : 0, y: 0.5)
+                .opacity(strength)
         } else {
             content.foregroundStyle(selected ? Color.accentColor : (secondary ? Color.secondary : Color.primary))
         }
+    }
+}
+
+private struct InkPlacement: Identifiable {
+    let id: Int
+    let artwork: AnyView
+    let frame: CGRect
+    let visible: CGRect
+    let opacity: Double
+
+    /// Preserve the offset of partially visible glyphs. Clip both masks so
+    /// scrolling content can never spill onto the fixed toolbar.
+    @ViewBuilder func mask(edge: Bool) -> some View {
+        let shape = artwork.frame(width: frame.width, height: frame.height)
+            .offset(x: frame.minX - visible.minX, y: frame.minY - visible.minY)
+            .frame(width: visible.width, height: visible.height, alignment: .topLeading)
+            .clipped()
+        if edge {
+            ZStack {
+                shape.blur(radius: 1.1)
+                shape.blendMode(.destinationOut)
+            }.compositingGroup().opacity(opacity).clipped()
+        } else {
+            shape.opacity(opacity)
+        }
+    }
+}
+
+@available(macOS 26, *)
+private struct AdaptiveInk: View {
+    let size: CGSize
+    let drawings: [InkPlacement]
+    let wholeShelf: Bool
+
+    var body: some View {
+        if wholeShelf {
+            // One decision for all visible symbols and labels. The number of
+            // material views stays at two, including the contrast outline.
+            ZStack {
+                MaterialInkField(size: size, keyline: true).mask { combinedMask(edge: true) }
+                MaterialInkField(size: size).mask { combinedMask(edge: false) }
+            }.frame(width: size.width, height: size.height)
+        } else {
+            ZStack(alignment: .topLeading) {
+                ForEach(drawings) { drawing in
+                    let box = drawing.visible
+                    ZStack {
+                        MaterialInkField(size: box.size, keyline: true).mask { drawing.mask(edge: true) }
+                        MaterialInkField(size: box.size).mask { drawing.mask(edge: false) }
+                    }
+                    .frame(width: box.width, height: box.height)
+                    .clipped()
+                    .position(x: box.midX, y: box.midY)
+                }
+            }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+        }
+    }
+
+    private func combinedMask(edge: Bool) -> some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(drawings) { drawing in
+                let box = drawing.visible
+                drawing.mask(edge: edge).position(x: box.midX, y: box.midY)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 }
 
@@ -160,6 +247,7 @@ private struct ShelfInkSurface: ViewModifier {
     let clearGlass: Bool
     let treatment: ShelfIconTreatment
     @Environment(\.accessibilityReduceTransparency) private var reduced
+    @Environment(\.shelfPalette) private var palette
 
     func body(content: Content) -> some View {
         let enabled: Bool
@@ -170,46 +258,29 @@ private struct ShelfInkSurface: ViewModifier {
             .overlayPreferenceValue(ShelfInkRegions.self) { regions in
                 if #available(macOS 26, *), enabled, !regions.isEmpty {
                     GeometryReader { proxy in
-                        let panel = CGRect(origin: .zero, size: proxy.size)
-                        let viewport = regions.compactMap { region -> CGRect? in
-                            if case let .viewport(anchor) = region { return proxy[anchor].intersection(panel) }
-                            return nil
-                        }.first ?? panel
-                        ZStack(alignment: .topLeading) {
-                            ForEach(regions.indices, id: \.self) { index in
-                                if case let .artwork(anchor, artwork, scrolling) = regions[index] {
-                                    let frame = proxy[anchor]
-                                    let visible = frame.intersection(scrolling ? viewport : panel)
-                                    if !visible.isEmpty {
-                                        let shape = artwork.frame(width: frame.width, height: frame.height)
-                                            .offset(x: frame.minX - visible.minX, y: frame.minY - visible.minY)
-                                            .frame(width: visible.width, height: visible.height, alignment: .topLeading)
-                                            .clipped()
-                                        ZStack {
-                                            // Subtract the original drawing from the feathered
-                                            // silhouette. Only its faint perimeter can add contrast.
-                                            MaterialInkField(size: visible.size, keyline: true)
-                                                .mask {
-                                                    ZStack {
-                                                        shape.blur(radius: 1.1)
-                                                        shape.blendMode(.destinationOut)
-                                                    }.compositingGroup()
-                                                }
-                                            MaterialInkField(size: visible.size)
-                                                .mask { shape }
-                                        }
-                                        .frame(width: visible.width, height: visible.height)
-                                        .clipped()
-                                        .position(x: visible.midX, y: visible.midY)
-                                    }
-                                }
-                            }
+                        let drawings = visibleArt(regions, in: proxy)
+                        if !drawings.isEmpty {
+                            AdaptiveInk(size: proxy.size, drawings: drawings, wholeShelf: palette?.wholeShelfInk == true)
                         }
-                        .frame(width: panel.width, height: panel.height, alignment: .topLeading)
                     }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 }
             }
+    }
+
+    private func visibleArt(_ regions: [InkRegion], in proxy: GeometryProxy) -> [InkPlacement] {
+        let panel = CGRect(origin: .zero, size: proxy.size)
+        var viewport = panel
+        for region in regions {
+            if case let .viewport(anchor) = region { viewport = proxy[anchor].intersection(panel); break }
+        }
+        return regions.enumerated().compactMap { index, region in
+            guard case let .artwork(anchor, artwork, opacity, scrolling) = region else { return nil }
+            let frame = proxy[anchor]
+            let visible = frame.intersection(scrolling ? viewport : panel)
+            guard !visible.isEmpty else { return nil }
+            return InkPlacement(id: index, artwork: artwork, frame: frame, visible: visible, opacity: opacity)
+        }
     }
 }

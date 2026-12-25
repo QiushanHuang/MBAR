@@ -41,6 +41,16 @@ public enum ShelfStyle: String, CaseIterable, Sendable { case strip, grid, list 
 public enum ShelfPlacement: String, CaseIterable, Sendable { case anchor, left, right }
 public enum ShelfAlignment: String, CaseIterable, Sendable { case left, center, right }
 public enum ShelfToolsSide: String, CaseIterable, Sendable { case left, right }
+public enum ShelfSpacing: String, CaseIterable, Sendable {
+    case compact, standard, roomy
+    public var points: CGFloat {
+        switch self {
+        case .compact: return 1
+        case .standard: return 4
+        case .roomy: return 9
+        }
+    }
+}
 
 public enum ShelfIconScale {
     public static let range = 0.70...1.50
@@ -56,8 +66,8 @@ public enum ShelfIconScale {
 
 public enum ShelfMetrics {
     /// Outer curvature of the reference glass shelf, shared by the strip, grid and list.
-    public static func cornerRadius(for size: CGSize) -> CGFloat {
-        max(0, min(16, min(size.width, size.height) / 2))
+    public static func cornerRadius(for size: CGSize, preferred: CGFloat = 16) -> CGFloat {
+        max(0, min(preferred, min(size.width, size.height) / 2))
     }
 
     public static let referenceIconHeight: CGFloat = 18
@@ -66,11 +76,12 @@ public enum ShelfMetrics {
     public static let height: CGFloat = 36
     public static let tileHeight: CGFloat = 56
     public static let listRowHeight: CGFloat = 36
-    public static let rowSpacing: CGFloat = 4
+    public static let rowSpacing: CGFloat = ShelfSpacing.standard.points
     public static let bodyInset: CGFloat = 6
     public static let footerHeight: CGFloat = 34
 
-    public static func gridColumns(for width: CGFloat, itemCount: Int) -> Int {
+    public static func gridColumns(for width: CGFloat, itemCount: Int, spacing: ShelfSpacing = .standard) -> Int {
+        let rowSpacing = spacing.points
         let fitting = Int((width - 2 * bodyInset + rowSpacing) / (84 + rowSpacing))
         return max(1, min(4, itemCount, fitting))
     }
@@ -102,18 +113,19 @@ public enum ShelfMetrics {
     }
 
     public static func size(style: ShelfStyle, itemWidths: [CGFloat], available: CGSize, showsLock: Bool,
-                            scale: Double = 1, tallestGlyphHeight: CGFloat? = nil) -> CGSize {
+                            scale: Double = 1, tallestGlyphHeight: CGFloat? = nil, spacing: ShelfSpacing = .standard) -> CGSize {
         let count = itemWidths.count
+        let rowSpacing = spacing.points
         let maxWidth = max(1, available.width)
         let maxHeight = max(1, available.height)
         if style == .strip {
-            let ideal = count == 0 ? 190 : width(itemWidths: itemWidths, available: maxWidth, showsLock: showsLock)
+            let ideal = count == 0 ? 190 : width(itemWidths: itemWidths, available: maxWidth, showsLock: showsLock, spacing: spacing)
             return CGSize(width: min(ideal, maxWidth), height: min(height + extraHeight(scale: scale, tallestGlyphHeight: tallestGlyphHeight), maxHeight))
         }
         let columns = CGFloat(max(1, min(count, 4)))
         let ideal = style == .list ? 264 : max(208, 2 * bodyInset + columns * 92 + (columns - 1) * rowSpacing)
         let width = min(ideal, maxWidth)
-        let fittedColumns = style == .list ? 1 : gridColumns(for: width, itemCount: count)
+        let fittedColumns = style == .list ? 1 : gridColumns(for: width, itemCount: count, spacing: spacing)
         let rows = max(1, (count + fittedColumns - 1) / fittedColumns)
         let visibleRows = CGFloat(min(rows, style == .list ? 8 : 4))
         let rowHeight = style == .list ? listRowHeight(scale: scale, tallestGlyphHeight: tallestGlyphHeight)
@@ -124,9 +136,11 @@ public enum ShelfMetrics {
     public static func itemWidth(_ size: CGSize?, scale: Double = 1) -> CGFloat {
         max(24, ceil(glyphSize(size, scale: scale).width) + 4)
     }
-    public static func width(itemWidths: [CGFloat], available: CGFloat, showsLock: Bool = false) -> CGFloat {
+    public static func width(itemWidths: [CGFloat], available: CGFloat, showsLock: Bool = false, spacing: ShelfSpacing = .standard) -> CGFloat {
         let controls: CGFloat = 2 * stripInset + (showsLock ? 64 : 34)
-        return min(max(36, available), max(controls, itemWidths.reduce(0, +) + CGFloat(itemWidths.count) * 4 + controls))
+        let gaps = CGFloat(max(0, itemWidths.count - 1)) * spacing.points
+        let padding: CGFloat = itemWidths.isEmpty ? 0 : 4
+        return min(max(36, available), itemWidths.reduce(0, +) + gaps + padding + controls)
     }
 }
 public enum ShelfDismissal {
@@ -142,6 +156,42 @@ public enum SnapshotCrop {
               item.maxY <= display.minY + 80 else { return nil }
         return CGRect(x: (item.minX - display.minX) * scale, y: (item.minY - display.minY) * scale,
                       width: item.width * scale, height: item.height * scale).integral
+    }
+}
+
+/// ScreenCaptureKit requests logical display-local points, CGImage crops
+/// use pixels. Compute the furthest required pixel *before* changing origins.
+public struct SnapshotStrip: Sendable {
+    public let sourceRect: CGRect
+    public let pixels: CGRect
+    private let display: CGRect
+    private let scale: CGFloat
+
+    public init?(items: [CGRect], display: CGRect, scale: CGFloat, fullWidth: Bool = false) {
+        guard scale.isFinite, scale > 0, display.width.isFinite, display.height.isFinite,
+              display.width > 0, display.height > 0 else { return nil }
+        let union = items.compactMap { SnapshotCrop.rect(item: $0, display: display, scale: scale) }
+            .reduce(CGRect.null) { $0.union($1) }
+        guard !union.isNull, !union.isEmpty, union.maxX.isFinite, union.maxY.isFinite else { return nil }
+        // Fractional *point* source rectangles can make ScreenCaptureKit
+        // resample a narrow strip, even with integral pixel coordinates.
+        // Expand only the capture, keeping the individual crops pixel-exact.
+        let points = (1...8).first { (CGFloat($0) * scale).rounded() == CGFloat($0) * scale }
+        let quantum = CGFloat(points ?? 1) * scale
+        let x = fullWidth || points == nil ? 0 : floor(union.minX / quantum) * quantum
+        let limit = floor(display.width * scale)
+        let right = fullWidth || points == nil ? limit : min(limit, ceil(union.maxX / quantum) * quantum)
+        let bottom = min(floor(display.height * scale), ceil(union.maxY / quantum) * quantum).rounded(.up)
+        guard right.isFinite, right > x, right <= CGFloat(Int32.max), bottom > 0, bottom <= CGFloat(Int32.max) else { return nil }
+        self.pixels = CGRect(x: x, y: 0, width: right - x, height: bottom)
+        self.sourceRect = CGRect(x: x / scale, y: 0, width: pixels.width / scale, height: pixels.height / scale)
+        self.display = display
+        self.scale = scale
+    }
+
+    public func crop(for item: CGRect) -> CGRect? {
+        guard let rect = SnapshotCrop.rect(item: item, display: display, scale: scale), pixels.contains(rect) else { return nil }
+        return rect.offsetBy(dx: -pixels.minX, dy: 0)
     }
 }
 public struct HostedFrameSample {

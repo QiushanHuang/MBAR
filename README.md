@@ -1,428 +1,228 @@
-<a id="english"></a>
-
 <p align="center">
-  <img src="docs/images/mbar-icon.png" alt="MBAR menu-bar shelf" width="144">
+  <img src="docs/images/mbar-icon.png" width="96" alt="MBAR">
 </p>
+
 <h1 align="center">MBAR</h1>
-<p align="center"><strong>Your menu-bar tools in one place.</strong></p>
+
 <p align="center">
-  <a href="#english"><img src="https://img.shields.io/badge/Language-English-24292f" alt="English"></a>
-  <a href="#中文"><img src="https://img.shields.io/badge/语言-简体中文-1677ff" alt="简体中文"></a>
-</p>
-<p align="center">
-  <a href="https://github.com/QiushanHuang/MBAR/releases/latest"><img src="https://img.shields.io/github/v/release/QiushanHuang/MBAR" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/macOS-27-111827" alt="macOS 27">
-  <img src="https://img.shields.io/badge/Apple_Silicon-arm64-0d9488" alt="Apple Silicon">
-  <img src="https://img.shields.io/badge/Swift-AppKit_%2B_SwiftUI-f05138" alt="Swift, AppKit and SwiftUI">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="GPL-3.0"></a>
+  <strong>One arrow for the menu bar tools you use less often.</strong><br>
+  常用图标留在菜单栏，其他应用收进一个下拉栏。
 </p>
 
-MBAR gathers menu-bar icons into a configurable dropdown on macOS 27.
-Choose which apps stay visible, which go into the shelf, and which remain hidden.
-Open the shelf, then click a tool to reach its original menu.
+<p align="center">
+  <a href="#english">English</a> · <a href="#中文">简体中文</a> ·
+  <a href="https://github.com/QiushanHuang/MBAR/releases/tag/v0.8.1">v0.8.1</a> ·
+  macOS 27 · Apple Silicon · <a href="LICENSE">GPL-3.0</a>
+</p>
 
-[**Download v0.7.7**](https://github.com/QiushanHuang/MBAR/releases/tag/v0.7.7) ·
-[Install](#install) · [Choose an icon](#choose-an-icon) ·
-[What's new](docs/releases/v0.7.7.md) · [Report an issue](https://github.com/QiushanHuang/MBAR/issues)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/shelf-29-mono-dark.png">
+    <img src="docs/images/shelf-29-mono-light.png" width="552" alt="MBAR icon strip with lock, settings and nine sample tools · 下拉栏图标条">
+  </picture>
+</p>
 
-## What MBAR does
+<p align="center">
+  <a href="https://github.com/QiushanHuang/MBAR/releases/download/v0.8.1/MBAR-0.8.1-macos-arm64.dmg"><strong>Download DMG · 下载安装包</strong></a>　·　
+  <a href="https://github.com/QiushanHuang/MBAR/releases/download/v0.8.1/MBAR-0.8.1-macos-arm64.zip">ZIP</a>　·　
+  <a href="https://github.com/QiushanHuang/MBAR/releases/download/v0.8.1/SHA256SUMS.txt">SHA-256</a>　·　
+  <a href="docs/releases/v0.8.1.md">Release notes · 更新说明</a>
+</p>
 
-- Choose a compact icon strip, labeled grid or list. Position the shelf at either screen edge, or under the MBAR entry with leftward, centered or rightward expansion.
-- Pick one of eight appearance presets or save your own. For Apple clear Liquid Glass, right-click the MBAR entry and choose **下拉栏外观预设 → 桌面水晶**. It starts at 35% frosting and 0% tint, with a soft center and refractive edges. In **设置 → 下拉栏 → 外观…**, adjust frosting separately from tint, or switch to soft glass, frosted or translucent material.
-- Reads original menu-icon resources from supported apps. Automatic discovery also searches ordinary images, compiled `Assets.car` catalogs and Electron ASAR archives.
-- Lets you compare uncertain candidates, import your own image, or capture a currently visible native icon.
-- Keeps the shelf open with an optional lock, forwards left/right clicks, and provides a Show all recovery action.
+## English
 
-**v0.7.7 (build 26)** adds **静透**. Right-click MBAR and choose **下拉栏外观预设 → 静透** to keep the original glass’s softer Settings-focused appearance when the shelf is unlocked. The appearance editor also offers background-adaptive, system, black and white foregrounds. The UI is in Simplified Chinese. Instructions below use the button labels shown in the app.
+MBAR is a menu bar manager for Apple Silicon Macs running macOS 27. Keep your VPN in sight, move a display utility to the drop-down shelf, then click its icon to open the same menu you use in macOS. MBAR lives in the menu bar and has no Dock icon.
 
-Hiding uses a private macOS 27 interface and remains experimental. Saved artwork is static.
-Enable **刷新可见的原生图标** in Settings for periodic updates while the shelf is open.
-Visible items can show their current native glyph. Hidden items use saved artwork, or current
-speed text when a supported Clash Verge Rev installation exposes it. Manual artwork takes priority.
+The interface is in **Simplified Chinese**. The labels below match the app.
 
-<a id="install"></a>
+**New in 0.8.1** · Match icon colors across the shelf, adjust individual apps, reorder by dragging and fill in missing icons in one pass. [See the changes since 0.7.7](docs/releases/v0.8.1.md#english).
 
-## Install
+### Install
 
-Requires **macOS 27 and an Apple Silicon Mac**. Downloads are ad-hoc signed,
-without Developer ID signing or Apple notarization. There is no Intel build.
+1. Quit any running copy of MBAR. Download the **DMG** or **ZIP** above. Drag `MBAR.app` into Applications, then open it from there. The build is ad-hoc signed and has no Apple notarization. [Verify the download](#verify) before opening it.
+2. Click **打开辅助功能设置** and allow MBAR under Accessibility. Return to MBAR and click **重新检查**. Keep each target app enabled in **System Settings → Menu Bar**.
+3. In **菜单栏应用**, find an app with ⌘F and choose where it belongs. New apps start visible. Hiding starts off.
 
-1. Download the [DMG](https://github.com/QiushanHuang/MBAR/releases/download/v0.7.7/MBAR-0.7.7-macos-arm64.dmg) or [ZIP](https://github.com/QiushanHuang/MBAR/releases/download/v0.7.7/MBAR-0.7.7-macos-arm64.zip). Quit the running copy before upgrading.
-2. Open the DMG and drag **MBAR** to **Applications**, then eject it. If you used the ZIP, extract it and move `MBAR.app` to Applications.
-3. Launch `/Applications/MBAR.app`. MBAR runs in the menu bar, without a Dock icon.
-4. If macOS blocks opening, review the download and use **System Settings → Privacy & Security → Open Anyway**. Keep Gatekeeper enabled.
-5. Click **打开辅助功能设置**, enable MBAR, return and click **刷新**. On macOS 27 the system pane may be called **Device Control and Data Access**. If an old MBAR entry is on but the updated app still lacks access, remove that entry, add `/Applications/MBAR.app` again and restart MBAR.
-
-Keep target apps enabled in **System Settings → Menu Bar → Allow in Menu Bar**.
-Turning them off there removes their menu items instead of collecting them in MBAR.
-
-To verify the DMG, compare the result of the following command with its entry in the [release checksums](https://github.com/QiushanHuang/MBAR/releases/download/v0.7.7/SHA256SUMS.txt).
-
-```sh
-shasum -a 256 MBAR-0.7.7-macos-arm64.dmg
-```
-
-## Start here
-
-1. Launch the apps you want to organize, then click **刷新** in MBAR.
-2. Leave new apps visible while checking **图标…** and preparing any native snapshot.
-3. Choose a category:
-
-| UI label | Behavior |
+| Choose | Where the app appears |
 | --- | --- |
-| 常驻菜单栏 | Stays visible in the system menu bar |
-| 收入下拉栏 | Appears in MBAR's dropdown when you open it |
-| 始终隐藏 | Stays out of the dropdown; use its Settings arrow to open it temporarily |
+| **常驻菜单栏** | In the macOS menu bar |
+| **收入下拉栏** | On the MBAR shelf. Its original icon is hidden when hiding is enabled. |
+| **始终隐藏** | Outside the shelf and hidden from the menu bar when hiding is enabled. Use the arrow beside the app in Settings for temporary access. |
 
-4. Click **打开下拉栏** to check the shelf, then enable **启用隐藏**.
+Click **打开下拉栏** to try your selection. Use the gear to return to Settings, then turn on **启用隐藏** when ready.
 
-A fresh installation starts with hiding off. New apps default to Visible.
-Categories, appearance and placement survive normal restarts. The lock applies to the current session.
-When opening from Settings with the menu entry in overflow, the shelf uses the trailing edge of the Settings display for **入口下方**.
+> **Recovery** · Hiding relies on a private macOS interface. If system icons disappear or clicking the clock stops opening Notification Center, right-click the MBAR arrow and choose **显示全部图标**. This pauses hiding and keeps your choices.
 
-<a id="choose-an-icon"></a>
+### Use the shelf
 
-## Choose an icon
-
-Open **图标…** or **选择图标…** beside an app in Settings. MBAR uses these sources:
-
-| Source | How it works | Screen Recording |
-| --- | --- | --- |
-| Verified adapter | Reads a known menu resource or symbol | Not needed |
-| Automatic discovery | Uses a unique high-confidence candidate; otherwise asks you to choose | Not needed |
-| Custom image | Previews and copies a PNG, TIFF or JPEG you select | Not needed |
-| Native snapshot | Captures the icon as currently drawn in the visible menu bar | Required |
-
-An explicit saved choice takes priority over automatic matching. Compare the light/dark previews,
-choose original colors or template coloring, then click **使用此图标**.
-Under **更多操作**, **恢复自动匹配…** removes your override; **撤销上次修改** restores the previous saved choice.
-
-Incomplete scans and ambiguous candidates never trigger automatic adoption. If a saved resource
-changes after an app update, MBAR asks you to choose again. A missing shelf icon opens its icon settings.
-
-### Capture a native icon
-
-1. Keep the target icon visible in the system menu bar.
-2. Open its **图标…** panel and click **读取当前原生图标**.
-3. Allow MBAR in **Screen & System Audio Recording** if requested. Resource loading needs no such permission.
-4. Check the preview and click **使用原生快照**. You can then choose **收入下拉栏** for the app.
-
-This is a single-frame capture of the menu bar's rendered content. MBAR does not reveal hidden
-icons to get a picture. It checks positions before and after capture and rejects empty, faded,
-clipped or ambiguous results. Only the confirmed icon crop is saved, with its capture time.
-
-If permission fails, the panel provides **打开屏幕录制设置**, **重新检查并读取** and **重启 MBAR**.
-The restart returns to the same icon settings. v0.5.0 lets ScreenCaptureKit determine actual
-access instead of blocking the request on an outdated preflight result.
-
-A snapshot is static, including any numbers in it. Capture again to refresh it.
-An app version change invalidates the old native snapshot.
-
-### Compatibility
-
-Existing verified adapters cover KeepingYouAwake, MonitorControl, Tailscale, BuhoNTFS Menu,
-UU Remote, Codex, ScreenPilot, Docker Desktop, UGREEN NAS, Macs Fan Control and Clash Verge Rev.
-Upstream resource changes can still require adapter updates. Clash’s exposed speed text is read on opening and can update while live refresh is enabled.
-
-Automatic discovery extends beyond that list. In a local comparison of the same 20 running apps,
-apps with at least one candidate increased from **4 to 15**. This measures candidate coverage,
-not automatic matching accuracy or agreement with every app's current native state.
-
-Apps with several menu items cannot yet be mapped individually. Custom charts and dynamically
-drawn icons may have no standalone image resource; use a visible native snapshot when available.
-See [extraction methods, evidence and limits](docs/icon-extraction.md) for the technical details.
-
-## Everyday controls
-
-| Action | Control |
+| Action | How |
 | --- | --- |
-| Open/close the shelf | Left-click MBAR's arrow |
-| Open the original menu | Left-click an available shelf icon |
-| Forward a right-click | Right-click the icon; behavior depends on the target app |
-| Open Settings | Shelf gear, or right-click MBAR → 设置… |
-| Change layout or position | Right-click the MBAR entry or use the segmented controls in Settings |
-| Navigate without a mouse | Tab to enter, use arrow keys to move, then Return or Space to select |
-| Keep the shelf open | Click the lock; click again to unlock |
-| Close an unlocked shelf | Click outside, press Escape, or click MBAR again |
-| Temporarily open an Always-hide item | Arrow button beside the app in Settings |
-| Restore all icons and pause hiding | 显示全部（暂停） in Settings, or 显示全部图标 in MBAR's context menu |
-| Quit | 退出 MBAR |
+| Open or dismiss | Click the MBAR arrow. Click outside or press Esc to dismiss an unlocked shelf. |
+| Open the original menu | Click an icon. Right-click or Control-click for its secondary action, where supported. The original menu may open at the top of the screen. |
+| Navigate by keyboard | Tab or Shift-Tab to move between controls, arrow keys to navigate, Return or Space to open. |
+| Keep it open | Click the lock. To close a locked shelf, right-click MBAR and choose **解锁并收起下拉栏**. |
+| Open Settings | Click the gear or right-click MBAR → **设置…**. Use ⌘1, ⌘2 and ⌘3 to switch panes. |
 
-A locked shelf ignores normal dismissal, including Escape and item clicks. Unlock it to close it
-normally; recovery actions can also close it. Clicking a tool may temporarily reveal its native
-item, and the original menu may open at the system bar rather than below the shelf.
+### Appearance and layout
 
-## Permissions and local data
-
-Accessibility is required to discover menu items and forward interaction. Screen Recording is
-optional. MBAR uses it for requested snapshots or when you enable native icon refresh. Live frames stay in memory and sampling ends when the shelf closes. MBAR records no audio.
-
-Resource loading reads installed app files without executing their binaries. Third-party artwork
-is not included in MBAR's downloads. There is no account, telemetry or network backend.
-
-| Data | Location |
+| [Layout · 下拉栏](docs/images/shelf-29-layout.png) | [Appearance · 外观](docs/images/shelf-29-compare.png) |
 | --- | --- |
-| Categories, appearance presets, placement, hiding preferences and recent diagnostics | macOS UserDefaults, `local.qiushan.MBAR` |
-| Saved icon mappings and one-step undo | `~/Library/Application Support/MBAR/IconMappings.json` |
-| Imported images and confirmed native crops | `~/Library/Application Support/MBAR/ImportedIcons/` |
-| Unconfirmed candidates | Memory only |
+| ![Strip, grid and list settings](docs/images/shelf-29-layout.png) | ![Same icons on dark and light backgrounds](docs/images/shelf-29-compare.png) |
 
-No full desktop or menu-bar screenshot is saved. Private hiding APIs can affect system extras
-or the clock/Notification Center. If that happens, use **显示全部（暂停）**. Display arrangements,
-Spaces and third-party menu behavior still need checking on your own setup.
+**For a consistent row of icons**, right-click MBAR → **下拉栏外观预设 → 统一黑白**. For original artwork with colored indicators, try **静透**. Under **外观 → 图标与文字**, choose one automatic color for the whole shelf or let each item adapt to the area behind it. Use **对照** to preview both backgrounds.
 
-## Troubleshooting and updates
+- **外观** offers 12 presets, six materials, solid colors, gradients, adjustable corners and outlines. Set background and icon opacity independently. **存为新预设…** saves a copy.
+- **菜单栏应用 → 图标… → 单独设置…** overrides color, size or opacity for one app across presets. Choose **全部跟随 → 应用** to return to global settings.
+- **下拉栏** switches between an icon strip, a labeled grid and a list. Choose spacing, size, placement and where the lock and gear sit.
+- **下拉栏 → 排序…** lets you follow the system order, sort by name or drag items into a custom order. A shelf snapshot saves the order for later.
 
-| Problem | What to try |
+**Changing the system menu bar is separate.** Following the system order only reads it. In **排序… → 系统菜单栏**, confirming **应用到系统…** writes eligible third-party positions to macOS preferences. MBAR backs up the previous positions. Use **恢复上次位置…** to restore them. If positions have changed elsewhere, re-read the layout first. Showing all icons leaves the system order in place.
+
+### Choose an icon
+
+Open **图标…** beside an app, or click a missing icon on the shelf. Choose a resource, import a PNG, TIFF or JPEG, or request a native snapshot. The light and dark previews help you spot a logo that disappears on one background.
+
+| Method | What happens |
 | --- | --- |
-| No apps appear | Check Accessibility, launch the target app, then Refresh |
-| Accessibility is on but still rejected | Refresh only MBAR's entry for `/Applications/MBAR.app`, then reopen MBAR |
-| Screen Recording is on but capture fails | Use the icon panel's settings/retry buttons; restart MBAR if the current process still lacks access |
-| Native icon is hidden or moving | Keep it visible and wait for the bar to settle, then capture again |
-| No useful resource candidate | Choose another candidate, import an image, or capture the visible native icon |
-| A menu will not open | Show all and use the native icon; not all apps expose working Accessibility actions |
-| The shelf will not close | Unlock it; Show all also resets the lock |
+| Local resources or import | MBAR reads installed app assets or a file you select. No Screen Recording access is needed. Choose **更多操作** for automatic matching or one-step undo. |
+| One native snapshot | **读取当前原生图标** reads a visible icon. **临时显示并读取** briefly reveals one collected app when needed. Review the result before clicking **使用原生快照**. |
+| Fill missing icons | **补全图标…** preselects eligible missing items. Review the selection before starting. Each valid snapshot is saved automatically. Stopping leaves completed items in place. |
+| Live refresh | Enable **下拉栏 → 刷新可见的原生图标** to refresh visible icons while the shelf is open. Hidden items can show recognized readings an app exposes through Accessibility. Manually chosen resources and imports take priority. |
 
-Before updating, quit MBAR and back up its preferences and Application Support directory if you
-need a rollback. Replace the app in Applications and reopen it. Categories and saved choices
-are retained. A changed ad-hoc signature can require macOS to reauthorize the new build.
-When rolling back to an older version, restore its matching icon-data backup as well.
+A saved snapshot freezes numbers and graphics. Capture it again after the app version changes. Apps with several menu items share a visibility setting and currently lack per-item artwork mapping.
 
-To uninstall, Show all, quit and move MBAR to Trash. Remove its system permission entries if desired.
-Deleting `local.qiushan.MBAR` preferences resets categories; deleting the Application Support directory
-also removes saved icon choices, imported images and undo history. These are separate cleanup steps.
+<details>
+<summary><strong>Permissions, troubleshooting and upgrades</strong></summary>
 
-## Build and diagnose
+- **Accessibility** lets MBAR discover menu items and open menus. **Screen Recording** is optional for native screenshots and live image refresh. MBAR captures no audio, saves only approved icon crops and drops live frames when the shelf closes. Automatic polling never reveals a hidden app to obtain an image.
+- **App support** depends on the target app. MBAR has adapters for KeepingYouAwake, MonitorControl, Tailscale, BuhoNTFS Menu, UU Remote, Codex, ScreenPilot, Docker Desktop, UGREEN NAS, Macs Fan Control and Clash Verge Rev. Other apps can use local discovery, imports or snapshots.
+- **No apps listed?** Launch the target apps, confirm their menu bar icons are enabled, then press ⌘R in **菜单栏应用**. If upgrading invalidated permission, reauthorize the copy in Applications and restart MBAR.
+- **Capture failed?** Check Screen Recording access, wait for the menu bar to settle, then retry. An app may expose no usable image or click action. Use **显示全部图标** to access its native icon.
+- **Before upgrading or rolling back**, quit MBAR and back up the `local.qiushan.MBAR` preferences and `~/Library/Application Support/MBAR/`. Older versions may not read new appearance settings. Restore any system ordering changes separately.
+- **To uninstall**, show all icons, quit, then remove the app. Saved data stays on disk unless you remove it separately.
 
-Use macOS 27 with Xcode's Swift 6 toolchain. Release validation uses Swift 6.4 and the macOS 27 SDK.
+</details>
 
-```sh
-git clone https://github.com/QiushanHuang/MBAR.git
-cd MBAR
-git checkout v0.7.7
-swift test
-swift test -c release
-./scripts/build-app.sh
-./dist/MBAR.app/Contents/MacOS/MBAR --diagnostics
-```
-
-Use `main` instead of the release tag for current development. The build script signs
-`dist/MBAR.app` and does not install or launch it. `SIGNING_IDENTITY` selects an existing signing
-identity; the default is ad-hoc. `MBAR_APP_DIR` accepts an absolute output path.
-Do not overwrite a running bundle. `./scripts/package-release.sh` produces DMG, ZIP and checksums
-in a new output directory.
-
-Diagnostics with `--items` include app identifiers and menu geometry; review them before sharing.
-Terminal permission results do not prove that the GUI app is authorized. Unit tests cover policy,
-parsing and lifecycle behavior; installed-app capture and physical-display checks are separate.
-
-[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) ·
-[Release notes and validation](docs/releases/v0.7.7.md)
-
-Created and maintained by **[Qiushan (QiushanHuang)](https://github.com/QiushanHuang)**.
-[Contributors](CONTRIBUTORS.md) · [GPL-3.0](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
-
-[↓ 简体中文](#中文)
+[Build from source](#build) · [Local data](#data) · [Report a problem](https://github.com/QiushanHuang/MBAR/issues)
 
 ---
 
-<a id="中文"></a>
-
 ## 中文
 
-<p align="center">
-  <img src="docs/images/mbar-icon.png" alt="MBAR 菜单栏收纳工具" width="144">
-</p>
-<p align="center"><strong>常用菜单栏工具，集中收纳。</strong></p>
-<p align="center">
-  <a href="#english"><img src="https://img.shields.io/badge/Language-English-24292f" alt="English"></a>
-  <a href="#中文"><img src="https://img.shields.io/badge/语言-简体中文-1677ff" alt="简体中文"></a>
-</p>
+MBAR 是一款适用于 **macOS 27 和 Apple Silicon** 的菜单栏管理工具。把常用图标留在系统菜单栏，偶尔才用的工具收进箭头下方。点一下图标，就能打开原应用的菜单。MBAR 常驻菜单栏，不占用程序坞。
 
-MBAR 将 macOS 27 的菜单栏图标收进可调整位置和样式的下拉栏。
-你可以决定哪些应用常驻、哪些收入下拉栏、哪些一直隐藏，再从下拉栏打开它们的原菜单。
-
-[**下载 v0.7.7**](https://github.com/QiushanHuang/MBAR/releases/tag/v0.7.7) ·
-[安装](#安装) · [选择图标](#选择图标) · [更新说明](docs/releases/v0.7.7.md#中文) ·
-[反馈问题](https://github.com/QiushanHuang/MBAR/issues)
-
-### 主要功能
-
-- 可选择图标条、网格和列表。在「入口下方」可选向左、居中或向右展开，也可贴当前显示器的左侧或右侧。
-- 八款外观预设支持自定义。右键 MBAR 入口，选择 **下拉栏外观预设 → 桌面水晶**，即可使用苹果清透液态玻璃。默认磨砂 35%、着色 0%，中央轻微柔化背景，圆角边缘产生折射。在 **设置 → 下拉栏 → 外观…** 可独立调整磨砂和着色，切换半透明、毛玻璃或柔光玻璃，并另存为个人预设。
-- 读取已适配应用的原始菜单图标，也会自动搜索普通图片、`Assets.car` 图像资源库和 Electron ASAR 归档。
-- 候选不明确时手动选择，也支持导入图片、读取当前可见的原生图标。
-- 可锁定下拉栏，转发左右键操作，并随时显示全部图标、暂停隐藏。
-
-**v0.7.7（构建 26）** 新增「静透」。右键 MBAR，选择 **下拉栏外观预设 → 静透**，解锁后也能保留设置窗口获得焦点时原玻璃的透色和边缘折射。外观编辑器可选择随背景、跟随系统、固定黑色或固定白色前景。
-界面目前为简体中文。隐藏依赖 macOS 27 私有接口，仍属实验功能。
-保存的图标和快照是静态的。可在设置中开启「刷新可见的原生图标」。
-下拉栏打开时定期采样当前显示器上的可见项目。隐藏项目使用配置图标，Clash Verge Rev 提供网速文字时可更新数值。手选和导入的图标优先。
-
-<a id="安装"></a>
+**0.8.1 新增** · 整栏统一配色、逐应用外观、拖动排序和批量补全图标。[查看从 0.7.7 升级后的变化](docs/releases/v0.8.1.md#中文)
 
 ### 安装
 
-需要 **macOS 27 和 Apple Silicon Mac**。下载包采用 ad-hoc 签名，
-未经 Developer ID 签名或 Apple 公证，未提供 Intel 版本。
+1. 升级前请先退出旧版。下载 [DMG 安装包](https://github.com/QiushanHuang/MBAR/releases/download/v0.8.1/MBAR-0.8.1-macos-arm64.dmg) 或 [ZIP 压缩包](https://github.com/QiushanHuang/MBAR/releases/download/v0.8.1/MBAR-0.8.1-macos-arm64.zip)，把 `MBAR.app` 拖入「应用程序」再打开。发行包采用 ad-hoc 签名，未经 Apple 公证，建议先[核对校验值](#verify)。
+2. 点「打开辅助功能设置」，允许 MBAR 使用辅助功能。回到 MBAR，点「重新检查」。目标应用仍需在「系统设置 → 菜单栏」中获准显示图标。
+3. 在「菜单栏应用」中按 ⌘F 搜索，选择每个应用的显示方式。首次启动默认关闭隐藏，新应用默认常驻。
 
-1. 下载 [DMG 安装包](https://github.com/QiushanHuang/MBAR/releases/download/v0.7.7/MBAR-0.7.7-macos-arm64.dmg) 或 [ZIP 压缩包](https://github.com/QiushanHuang/MBAR/releases/download/v0.7.7/MBAR-0.7.7-macos-arm64.zip)。如果正在升级，先退出旧版 MBAR。
-2. 打开 DMG，将 **MBAR** 拖到 **Applications（应用程序）**，然后推出映像。也可解压 ZIP 后移动 `MBAR.app`。
-3. 从 `/Applications/MBAR.app` 启动。MBAR 只驻留菜单栏，不显示 Dock 图标。
-4. 若 macOS 阻止打开，确认下载来源后，在**系统设置 → 隐私与安全性 → 仍要打开**中放行，保持 Gatekeeper 开启。
-5. 点击 **打开辅助功能设置**，启用 MBAR，返回后点击 **刷新**。macOS 27 英文系统可能将该权限称为 **Device Control and Data Access**。如果旧 MBAR 条目已开启但新版仍无权限，移除该条目，重新添加 `/Applications/MBAR.app` 并重启 MBAR。
-
-请在系统的**菜单栏 → 允许在菜单栏中**保持目标应用开启；在那里关闭会移除菜单项目，而不是由 MBAR 收纳。
-
-校验 DMG 时，将以下命令的输出与[发行校验文件](https://github.com/QiushanHuang/MBAR/releases/download/v0.7.7/SHA256SUMS.txt)中的对应行核对。
-
-```sh
-shasum -a 256 MBAR-0.7.7-macos-arm64.dmg
-```
-
-### 快速开始
-
-1. 启动需要收纳的应用，在 MBAR 中点击 **刷新**。
-2. 新应用先保持常驻，在 **图标…** 中检查来源，必要时先采集原生图标。
-3. 为应用选择分类：
-
-| 分类 | 行为 |
+| 显示方式 | 在哪里找到它 |
 | --- | --- |
-| 常驻菜单栏 | 保留在系统顶栏 |
-| 收入下拉栏 | 点击 MBAR 后在下拉栏显示 |
-| 始终隐藏 | 不进入下拉栏，仅从设置临时打开 |
+| **常驻菜单栏** | 保留在系统菜单栏。 |
+| **收入下拉栏** | 点击 MBAR 箭头即可访问。开启隐藏后，系统菜单栏里原来的图标会收起。 |
+| **始终隐藏** | 不进入下拉栏，开启隐藏后也不在系统菜单栏显示。需要时可点设置中应用旁的箭头临时打开。 |
 
-4. 点击 **打开下拉栏** 检查效果，然后开启 **启用隐藏**。
+先点「打开下拉栏」试用。确认需要的应用都能打开后，点齿轮回到设置，再打开「启用隐藏」。
 
-全新安装默认不隐藏，新发现的应用默认常驻。分类、隐藏开关、样式和位置会在重启后保留。锁定仅对本次会话生效。入口被系统收进溢出区时，从设置打开的「入口下方」会落在该屏右上角。
-
-<a id="选择图标"></a>
-
-### 选择图标
-
-在设置中点击应用旁的 **图标…** 或 **选择图标…**。可用来源如下：
-
-| 来源 | 工作方式 | 录屏权限 |
-| --- | --- | --- |
-| 已验证适配 | 读取已知菜单资源或系统符号 | 不需要 |
-| 自动发现 | 唯一高可信候选自动采用，有歧义则手动选择 | 不需要 |
-| 自定义图片 | 预览并保存选中的 PNG、TIFF 或 JPEG | 不需要 |
-| 原生快照 | 采集当前可见菜单图标的实际画面 | 需要 |
-
-手动保存的选择优先于自动匹配。比较明暗背景预览，选择保留原色或随菜单栏着色，再点 **使用此图标**。
-在 **更多操作** 中，**恢复自动匹配…** 可移除手动选择，**撤销上次修改** 可恢复上一次保存的选择。
-
-扫描不完整或候选有歧义时不会自动采用。应用更新后，若保存的图标来源发生变化，会要求重新选择。
-下拉栏中的缺失图标入口会打开对应应用的图标设置。
-
-#### 读取原生图标
-
-1. 让目标图标在系统菜单栏中保持可见。
-2. 打开该应用的 **图标…**，点击 **读取当前原生图标**。
-3. 如系统提示，在**屏幕与系统音频录制**中允许 MBAR。普通资源读取不需要这项权限。
-4. 检查预览，点击 **使用原生快照**，之后可将应用设为 **收入下拉栏**。
-
-这是对系统菜单栏画面的单帧采集。MBAR 不会为了取图展开隐藏项目，采集前后会核对位置，
-并拒绝空白、明显淡化、裁切不完整或身份不明确的结果。确认后只保存目标图标及采集时间。
-
-权限失败时，面板提供 **打开屏幕录制设置**、**重新检查并读取** 和 **重启 MBAR**。
-重启会返回原图标设置。v0.5.0 以 ScreenCaptureKit 的实际结果判定访问权限，
-避免旧的预检值为否时直接拦住取图。
-
-快照内的数字也是静态的，需要重新采集才会更新。目标应用版本变化后，旧原生快照会失效。
-
-#### 兼容范围
-
-已有专用适配覆盖 KeepingYouAwake、MonitorControl、Tailscale、BuhoNTFS Menu、UU Remote、
-Codex、ScreenPilot、Docker Desktop、绿联 NAS、Macs Fan Control 和 Clash Verge Rev。
-上游资源改变仍可能需要更新适配。Clash 提供的网速文字会在展开时读取，开启原生图标刷新后还可持续更新。
-
-自动发现也会处理列表之外的应用。在同一批 20 个运行中应用的本地对照中，
-找到至少一个候选的应用从 **4 个增加到 15 个**。这是候选覆盖率，不代表 15 个均自动匹配成功，
-也不保证与每个应用的当前原生状态一致。
-
-同一应用的多个菜单项目暂不支持逐个映射。自绘图表可能没有独立图片资源，可在图标可见时采集原生快照。
-技术路径和证据见[提取方法与限制](docs/icon-extraction.md)。
+> **如何恢复** · 隐藏功能使用 macOS 私有接口。如果系统图标消失，或点时钟无法打开通知中心，请右键点击 MBAR 箭头，选择「显示全部图标」。这会暂停隐藏并保留原来的分类。
 
 ### 日常操作
 
-| 操作 | 方法 |
+| 目的 | 操作 |
 | --- | --- |
-| 展开或收起下拉栏 | 左键点击 MBAR 箭头 |
-| 打开原应用菜单 | 左键点击可用图标 |
-| 转发右键 | 右键点击图标，实际行为由目标应用决定 |
-| 打开设置 | 下拉栏齿轮，或右键 MBAR → 设置… |
-| 切换样式或位置 | 右键点击 MBAR 入口，或在设置的「下拉栏」区域选择 |
-| 使用键盘 | Tab 进入，方向键移动，回车或空格启动当前项目 |
-| 保持下拉栏打开 | 点击锁定按钮，再次点击解锁 |
-| 收起未锁定的下拉栏 | 点击外部、按 Escape 或再次点击 MBAR |
-| 临时打开始终隐藏的项目 | 设置列表中对应行的箭头按钮 |
-| 恢复全部并暂停隐藏 | 设置中的 显示全部（暂停），或 MBAR 右键菜单的 显示全部图标 |
-| 退出 | 退出 MBAR |
+| 展开或收起 | 点菜单栏的 MBAR 箭头。未锁定时也可以按 Esc 或点击窗口外。 |
+| 打开原生菜单 | 点图标。右键或按住 Control 点按可转发右键操作，具体取决于目标应用。菜单可能出现在屏幕顶端。 |
+| 用键盘选择 | 用 Tab 或 Shift-Tab 切换控件，方向键移动，回车或空格打开。 |
+| 保持展开 | 点锁形按钮。右键 MBAR →「解锁并收起下拉栏」可直接关闭。 |
+| 打开设置 | 点齿轮或右键 MBAR →「设置…」。用 ⌘1、⌘2、⌘3 切换三个页面。 |
 
-锁定后会忽略普通收起操作，包括 Escape 和图标点击；需要正常收起时先解锁，恢复操作也可关闭面板。
-点击工具时可能临时显示其原生图标，原菜单也可能出现在系统顶栏，而不是下拉栏下方。
+### 外观与布局
 
-### 权限与本地数据
-
-辅助功能用于发现菜单项目和转发操作。手动读取原生图标或开启下拉栏的原生刷新时会使用屏幕录制权限。刷新图像只在内存中使用，下拉栏关闭后结束采样。MBAR 不录制音频。
-
-资源读取不会执行其他应用的二进制，下载包也不附带第三方图标。MBAR 没有账号、遥测或网络后端。
-
-| 数据 | 位置 |
+| [深浅背景与统一取色](docs/images/shelf-29-compare.png) | [自选纯色与渐变](docs/images/shelf-29-gradient.png) |
 | --- | --- |
-| 分类、外观预设、位置、隐藏偏好与最近诊断 | macOS UserDefaults，`local.qiushan.MBAR` |
-| 图标映射与单步撤销 | `~/Library/Application Support/MBAR/IconMappings.json` |
-| 导入图片与确认的原生裁切图 | `~/Library/Application Support/MBAR/ImportedIcons/` |
-| 未确认的候选 | 仅内存 |
+| ![同一组图标在深浅底上的对照](docs/images/shelf-29-compare.png) | ![夜航预设的背景渐变设置](docs/images/shelf-29-gradient.png) |
 
-不保存整屏或整条菜单栏截图。私有隐藏接口可能影响系统附加项，以及点击时钟打开通知中心。
-遇到影响时用 **显示全部（暂停）** 恢复；多屏、Spaces 和第三方菜单行为仍需在自己的环境中确认。
+**想让图标统一变黑或变白**，右键 MBAR →「下拉栏外观预设 → 统一黑白」。需要保留彩色状态提示时，选「静透」。在「外观 → 图标与文字」里，可以让整栏共用一种前景色，也可以按每个项目背后的明暗分别取色。点「对照」同时检查深浅两种背景。
 
-### 排障与更新
+- **外观**提供 12 款预设、6 种材质。可设置纯色、双色渐变、边框和圆角，分别调节背景与图标的不透明度。用「存为新预设…」保留自己的方案。
+- **菜单栏应用 → 图标… → 单独设置…** 可为一个应用指定颜色、大小和不透明度。切换预设后仍然有效。选择「全部跟随 → 应用」即可恢复全局设置。
+- **下拉栏**可在图标条、网格和列表之间切换，调整项目间距、图标大小、展开位置以及锁定和设置按钮的位置。
+- **下拉栏 → 排序…** 支持按名称、跟随系统或自定义拖动顺序。「快照」可以保存和恢复下拉栏顺序。
 
-| 问题 | 处理方法 |
+**系统菜单栏排序需单独确认。**「跟随系统」只读取现有顺序。在「排序… → 系统菜单栏」里确认「应用到系统…」才会写入能唯一匹配的第三方图标位置。MBAR 会先备份，可用「恢复上次位置…」回退。若位置发生冲突，请先「重新读取」。显示全部图标不会撤销排序。
+
+### 选择图标
+
+点击应用旁的「图标…」或下拉栏中缺失的图标。用深浅底预览检查图片，再选择「保留原色」或「随下拉栏着色」。
+
+| 方式 | 行为 |
 | --- | --- |
-| 应用列表为空 | 检查辅助功能，启动目标应用并刷新 |
-| 辅助功能已开但仍提示未授权 | 只刷新 `/Applications/MBAR.app` 的授权条目，再重新打开 MBAR |
-| 录屏已开但原生取图失败 | 使用图标面板中的设置和重试按钮；当前进程仍无权限时重启 MBAR |
-| 原生图标隐藏或位置变化 | 先保持可见，等菜单栏稳定后再读取 |
-| 没有合适的资源候选 | 选择其他候选、导入图片，或读取当前可见原生图标 |
-| 原菜单打不开 | 显示全部后使用原生图标，部分应用不支持可用的辅助功能动作 |
-| 面板无法收起 | 先解锁；显示全部也会解除锁定 |
+| 自动匹配、手选或导入 | 读取本地应用资源，也可自行导入 PNG、TIFF 或 JPEG。无需录屏权限。「更多操作」可恢复自动匹配或撤销上次修改。 |
+| 单个原生快照 | 选「读取当前原生图标」。对已收纳并隐藏的应用，可用「临时显示并读取」。检查预览后点「使用原生快照」。 |
+| 补全图标 | 「补全图标…」默认勾选符合条件的缺失项。开始前先核对列表。读取时逐个处理，成功的快照自动保存。中途停止会保留已完成项。 |
+| 实时刷新 | 打开「下拉栏 → 刷新可见的原生图标」。仅在下拉栏展开时更新。隐藏项目可显示应用通过辅助功能提供的可识别读数。手选资源和导入图片优先。 |
 
-更新前退出 MBAR。需要回退时，先备份偏好设置与 Application Support 目录，再替换“应用程序”中的包并重开。
-分类与保存的选择会保留；ad-hoc 签名变化后，macOS 可能要求重新授权。
-回退到旧版本时，也应恢复与旧版匹配的图标数据备份。
+快照里的数字也会定格。目标应用升级后，旧快照需要重新采集。同一应用的多个菜单项目共用显示分类，暂不支持逐个匹配图标。
 
-卸载时先显示全部并退出，再将 MBAR 移入废纸篓，可按需移除其系统授权。
-删除 `local.qiushan.MBAR` 偏好会重置分类；删除 Application Support 目录还会清除图标选择、图片及撤销历史。
-两者是独立的清理步骤。
+<details>
+<summary><strong>权限、排障与升级</strong></summary>
 
-### 构建与诊断
+- **辅助功能**用于发现项目和打开原生菜单。原生快照和实时图像刷新需要**屏幕录制**权限。MBAR 不采集音频，只保存用户确认的目标裁片。关闭下拉栏即释放实时画面。后台刷新不会为取图而展开隐藏应用。
+- **图标适配**覆盖 KeepingYouAwake、MonitorControl、Tailscale、BuhoNTFS Menu、UU 远程、Codex、ScreenPilot、Docker Desktop、绿联 NAS、Macs Fan Control 和 Clash Verge Rev。其他应用可尝试自动匹配、导入或快照。
+- **找不到应用**时，先启动目标应用并确认其菜单栏图标已开启，再回到「菜单栏应用」按 ⌘R。更新后若授权失效，请重新授权「应用程序」里的 MBAR 并重启。
+- **采集失败**时，检查录屏权限，等图标位置稳定后重试。部分应用不提供可用图像或点击动作，可先「显示全部图标」再从系统菜单栏操作。
+- **升级或回退前**，退出 MBAR，备份 `local.qiushan.MBAR` 偏好和 `~/Library/Application Support/MBAR/`。旧版可能读不出新版外观设置。若需撤销系统位置调整，请先在新版中单独恢复。
+- **卸载**时，先显示全部图标，退出 MBAR，再移除应用。偏好、图标和备份会保留在本机。
 
-使用 macOS 27 和 Xcode 的 Swift 6 工具链；发行验证使用 Swift 6.4 / macOS 27 SDK。
+</details>
+
+[构建与诊断](#build) · [本地数据](#data) · [反馈问题](https://github.com/QiushanHuang/MBAR/issues) · [English ↑](#english)
+
+---
+
+<a id="verify"></a>
+
+### Verify the download · 校验下载
+
+Compare the line for your file with [SHA256SUMS.txt](https://github.com/QiushanHuang/MBAR/releases/download/v0.8.1/SHA256SUMS.txt). 在下载目录中执行对应命令，对照同名文件的校验值。
+
+```sh
+shasum -a 256 MBAR-0.8.1-macos-arm64.dmg
+shasum -a 256 MBAR-0.8.1-macos-arm64.zip
+```
+
+<a id="data"></a>
+
+### Local data · 本地数据
+
+| Data · 内容 | Location · 位置 |
+| --- | --- |
+| Categories, presets, per-app styles and diagnostics · 分类、预设、逐应用外观与诊断 | `local.qiushan.MBAR` in macOS UserDefaults |
+| Icon choices and one-step undo · 图标选择与单步撤销 | `~/Library/Application Support/MBAR/IconMappings.json` |
+| Imports and saved snapshots · 导入图片和原生快照 | `~/Library/Application Support/MBAR/ImportedIcons/` |
+| Last system layout change · 上次系统位置调整的备份 | `~/Library/Application Support/MBAR/MenuBarUndo.plist` |
+
+<a id="build"></a>
+
+### Build from source · 从源码构建
+
+Use Xcode with the macOS 27 SDK and Swift 6.4. Skip the checkout step to build the latest code on the main branch. 以下命令构建发行版源码，跳过 `git switch` 一行即可构建主分支。
 
 ```sh
 git clone https://github.com/QiushanHuang/MBAR.git
 cd MBAR
-git checkout v0.7.7
+git switch --detach v0.8.1
 swift test
 swift test -c release
 ./scripts/build-app.sh
 ./dist/MBAR.app/Contents/MacOS/MBAR --diagnostics
 ```
 
-开发时可使用 `main` 分支。构建脚本生成并签名 `dist/MBAR.app`，不会自动安装或启动。
-`SIGNING_IDENTITY` 可指定已有签名身份，默认 ad-hoc；`MBAR_APP_DIR` 可指定绝对输出路径。
-不要覆盖正在运行的包。`./scripts/package-release.sh` 会在新的输出目录生成 DMG、ZIP 和校验文件。
+The script builds `dist/MBAR.app` without installing it. If you add `--items` to diagnostics, redact app identifiers and screen coordinates before sharing. 构建脚本不会安装应用。分享 `--items` 诊断前，请隐去应用标识和屏幕坐标。
 
-诊断加上 `--items` 会输出应用标识和坐标，分享前请检查内容。终端权限不代表 GUI 应用已授权。
-单元测试覆盖策略、解析与生命周期；安装版采集和多屏实机验收分别记录。
+[Contributing · 参与贡献](CONTRIBUTING.md) · [Changelog · 更新记录](CHANGELOG.md) · [Icon sources · 图标来源](docs/icon-extraction.md) · [Third-party notices · 第三方声明](THIRD_PARTY_NOTICES.md)
 
-[贡献指南](CONTRIBUTING.md) · [更新记录](CHANGELOG.md) · [版本说明与验证](docs/releases/v0.7.7.md#中文)
-
-作者与维护者：**[Qiushan（QiushanHuang）](https://github.com/QiushanHuang)**。
-[贡献署名](CONTRIBUTORS.md) · [GPL-3.0 许可](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
-
-[↑ Back to English](#english)
+Created by [Qiushan](https://github.com/QiushanHuang) and [contributors](CONTRIBUTORS.md) · [GPL-3.0](LICENSE)

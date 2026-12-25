@@ -3,6 +3,56 @@ import MBARCore
 @testable import MBAR
 
 final class ShelfAppearanceTests: XCTestCase {
+    func testQuietGlassOnlyMigratesUnmodifiedFactoryInkScope() throws {
+        let old = """
+        {"material":"quietGlass","tint":{"red":0.2,"green":0.24,"blue":0.31},
+         "intensity":0.11,"frostAmount":0.57,"opacity":0.74,"iconTreatment":"automatic","enhancesLegibility":true}
+        """
+        func restore(_ value: String) throws -> ShelfAppearancePreferences {
+            let json = """
+            {"selectedID":"quiet-glass","appearance":\(value),"customPresets":[
+                {"id":"custom.saved","name":"原配色","appearance":\(old)}]}
+            """
+            return try JSONDecoder().decode(ShelfAppearancePreferences.self, from: Data(json.utf8))
+        }
+        let migrated = try restore(old)
+        XCTAssertTrue(migrated.appearance.wholeShelfInk)
+        XCTAssertFalse(migrated.customPresets[0].appearance.wholeShelfInk)
+        XCTAssertFalse(try restore(old.replacingOccurrences(of: "0.57", with: "0.62")).appearance.wholeShelfInk)
+        let explicit = old.replacingOccurrences(of: "true}", with: "true,\"wholeShelfInk\":false}")
+        XCTAssertFalse(try restore(explicit).appearance.wholeShelfInk)
+    }
+
+    func testOnlyOriginalQuietPresetAdoptsAdaptiveInkAndLaterOverridesPersist() throws {
+        let decoder = JSONDecoder()
+        let encoder = JSONEncoder()
+        let legacy = """
+            {"material":"quietGlass","tint":{"red":0.2,"green":0.24,"blue":0.31},
+             "intensity":0.11,"frostAmount":0.57,"opacity":0.74,"iconTreatment":"lightInk"}
+            """
+        func restore(id: String, value: String) throws -> ShelfAppearancePreferences {
+            let json = """
+                {"selectedID":"\(id)","appearance":\(value),"customPresets":[
+                    {"id":"custom.saved","name":"白色","appearance":\(legacy)}]}
+                """
+            return try decoder.decode(ShelfAppearancePreferences.self, from: Data(json.utf8))
+        }
+        var state = try restore(id: "quiet-glass", value: legacy)
+        XCTAssertEqual(state.appearance.iconTreatment, .automatic)
+        XCTAssertEqual(state.appearance.frostAmount, 0.57)
+        XCTAssertTrue(state.appearance.enhancesLegibility)
+        state.select("quiet-glass")
+        XCTAssertEqual(state.appearance.iconTreatment, .automatic)
+        let white = try decoder.decode(ShelfAppearance.self, from: Data(legacy.utf8))
+        state.customize(white)
+        XCTAssertEqual(try decoder.decode(ShelfAppearancePreferences.self, from: encoder.encode(state)).appearance, white)
+        XCTAssertEqual(try restore(id: "custom.saved", value: legacy).appearance, white)
+        let customized = legacy.replacingOccurrences(of: "0.57", with: "0.61")
+        XCTAssertEqual(try restore(id: "quiet-glass", value: customized).appearance.iconTreatment, .lightInk)
+        let system = legacy.replacingOccurrences(of: "lightInk", with: "system")
+        XCTAssertEqual(try restore(id: "quiet-glass", value: system).appearance.iconTreatment, .system)
+    }
+
     @MainActor func testQuietGlassSelectionAndCustomSettingsSurviveUnlockAndRelaunch() throws {
         let id = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: id))
@@ -21,6 +71,7 @@ final class ShelfAppearanceTests: XCTestCase {
         XCTAssertTrue(preset.material.usesGlassForeground)
         var variation = preset
         variation.frostAmount = 0.23
+        variation.enhancesLegibility = false
         variation.iconTreatment = .system
         model.setShelfAppearance(variation)
         model.toggleShelfLock()

@@ -50,6 +50,37 @@ final class IconLibraryTests: XCTestCase {
         try restarted.undo(app.bundle); try await settle(restarted)
         XCTAssertEqual(restarted.entry(app.bundle).state, .stale)
     }
+    @MainActor func testClosedShelfAppearancePreviewUsesCurrentSelectionAndRejectsStaleArt() async throws {
+        let id = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: id))
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(id)
+        defer {
+            defaults.removePersistentDomain(forName: id)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let app = try fixture(root)
+        let library = IconLibrary(directory: root.appendingPathComponent("store"))
+        let model = AppModel(iconLibrary: library, defaults: defaults)
+        let item = MenuItem(id: "item", bundle: app.bundle, name: "Test", title: "", pid: app.pid,
+                            element: AXUIElementCreateApplication(getpid()), frame: nil)
+        model.shelfVisible = { false }
+        library.request(app)
+        try await settle(library)
+        let prior = try XCTUnwrap(library.entry(app.bundle).image)
+        model.previews[item.id] = prior
+        let custom = try XCTUnwrap(IconImageDecoder.decode(png(.blue), path: "new.png"))
+        try library.saveImport(custom, mode: .original, bundle: app.bundle)
+        try await settle(library)
+        let changed = try XCTUnwrap(library.entry(app.bundle).image)
+        XCTAssertFalse(changed === prior)
+        XCTAssertTrue(model.appearancePreviewImage(for: item) === changed)
+        let saved = try XCTUnwrap(library.entry(app.bundle).mapping)
+        try png(.red).write(to: library.imports.appendingPathComponent(saved.locator.resourcePath))
+        library.request(app, force: true)
+        try await settle(library)
+        XCTAssertEqual(library.entry(app.bundle).state, .stale)
+        XCTAssertNil(model.appearancePreviewImage(for: item))
+    }
     @MainActor func testCustomSelectionWinsOverLateScanAndSurvivesSourceRemoval() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

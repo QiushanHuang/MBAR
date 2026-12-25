@@ -60,10 +60,19 @@ public enum PanelLayout {
     }
 }
 
-public struct MenuLifetime {
+public enum MenuRehideDelay: Double, CaseIterable, Sendable {
+    case brief = 0.3, oneSecond = 1, threeSeconds = 3, fiveSeconds = 5
+}
+
+public struct MenuLifetime: Equatable, Sendable {
     public private(set) var depth = 0
+    // Two closed menus can have the same depth but different pending delays.
+    private var openingCount = 0
     public init() {}
-    public mutating func opened() { depth += 1 }
+    public mutating func opened() {
+        openingCount += 1
+        depth += 1
+    }
     public mutating func closed() -> Bool {
         guard depth > 0 else { return false }
         depth -= 1

@@ -12,7 +12,7 @@ final class ShelfPanel: NSPanel {
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let model = AppModel()
     private var statusItem: NSStatusItem!
-    private var settings: NSWindow?
+    private var settings: SettingsWindow?
     private let liveIcons = ShelfLiveIcons()
     private var shelf: ShelfPanel?
     private var localMonitor: Any?
@@ -47,21 +47,7 @@ final class ShelfPanel: NSPanel {
             self.liveIcons.start(model: self.model, display: display)
             self.resizeShelf()
         }
-        model.onPreparationCancelled = { [weak self] in
-            guard let self, self.shelf == nil else { return }
-            self.statusItem.button?.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: "MBAR")
-        }
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
-            guard let self, let shelf = self.shelf, shelf.isVisible else { return event }
-            if event.type == .keyDown && event.keyCode == 53 { self.closeShelf(reason: .escape); return nil }
-            if event.type != .keyDown, event.window != shelf, event.window != self.statusItem.button?.window,
-               !ShelfDismissal.isEntryClick(NSEvent.mouseLocation, anchor: self.entryClickFrame) { self.closeShelf() }
-            return event
-        }
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            guard let self, !ShelfDismissal.isEntryClick(NSEvent.mouseLocation, anchor: self.entryClickFrame) else { return }
-            self.closeShelf()
-        }
+        model.onShelfLockChanged = { [weak self] in self?.updateDismissalMonitors() }
         let workspace = NSWorkspace.shared.notificationCenter
         observers.append(workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -81,8 +67,8 @@ final class ShelfPanel: NSPanel {
                     if let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                        app.bundleIdentifier == "com.apple.MenuBarAgent" {
                         self?.model.suspendForSystemChange()
+                        self?.closeShelf(reason: .applicationsChanged)
                     }
-                    self?.closeShelf(reason: .applicationsChanged)
                     self?.model.refreshForApplicationChange()
                 }
             })
@@ -102,31 +88,62 @@ final class ShelfPanel: NSPanel {
         }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if model.shelfRequested || shelf?.isVisible == true { return true }
+        if shelf?.isVisible == true { return true }
         showSettings(); return true
     }
     func applicationWillTerminate(_ notification: Notification) {
         liveIcons.stop(model: model)
         model.shutdown()
-        if let localMonitor { NSEvent.removeMonitor(localMonitor) }
-        if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
+        removeDismissalMonitors()
         for observer in observers {
             NotificationCenter.default.removeObserver(observer)
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
         }
     }
+    // A closed or pinned shelf has no click-away work. In particular, never
+    // rebuild a status image in response to clicks in unrelated applications.
+    private func updateDismissalMonitors() {
+        guard shelf?.isVisible == true, !model.shelfLock.isLocked else {
+            removeDismissalMonitors()
+            return
+        }
+        if localMonitor == nil {
+            localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
+                guard let self, let shelf = self.shelf, shelf.isVisible else { return event }
+                if event.type == .keyDown, event.keyCode == 53, event.window === shelf {
+                    self.closeShelf(reason: .escape)
+                    return nil
+                }
+                if event.type != .keyDown, event.window != shelf, event.window != self.statusItem.button?.window,
+                   !ShelfDismissal.isEntryClick(NSEvent.mouseLocation, anchor: self.entryClickFrame) { self.closeShelf() }
+                return event
+            }
+        }
+        if globalMonitor == nil {
+            globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+                guard let self, self.shelf?.isVisible == true,
+                      !ShelfDismissal.isEntryClick(NSEvent.mouseLocation, anchor: self.entryClickFrame) else { return }
+                self.closeShelf()
+            }
+        }
+    }
+    private func removeDismissalMonitors() {
+        if let localMonitor { NSEvent.removeMonitor(localMonitor); self.localMonitor = nil }
+        if let globalMonitor { NSEvent.removeMonitor(globalMonitor); self.globalMonitor = nil }
+    }
     @objc private func statusClicked() {
         let eventType = NSApp.currentEvent?.type
         if eventType == .leftMouseUp || eventType == .rightMouseUp { invokingEntryClick = NSEvent.mouseLocation }
         defer { invokingEntryClick = nil }
-        if eventType == .rightMouseUp { showMenu() }
+        if eventType == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true { showMenu() }
         else { toggleShelf() }
     }
     private func showMenu() {
         let menu = NSMenu()
         let locked = shelf?.isVisible == true && model.shelfLock.isLocked
         let toggleTitle = shelf?.isVisible == true ? "收起下拉栏" : "打开下拉栏"
-        menu.addItem(withTitle: locked ? "下拉栏已锁定" : toggleTitle, action: locked ? nil : #selector(toggleShelf), keyEquivalent: "")
+        menu.addItem(withTitle: locked ? "解锁并收起下拉栏" : toggleTitle,
+                     action: locked ? #selector(unlockAndClose) : #selector(toggleShelf), keyEquivalent: "")
         let styles = menu.addItem(withTitle: "下拉栏样式", action: nil, keyEquivalent: "")
         styles.submenu = options(ShelfStyle.allCases.map { ($0.title, $0.rawValue) },
                                  selected: model.shelfStyle.rawValue, action: #selector(chooseStyle(_:)))
@@ -141,6 +158,8 @@ final class ShelfPanel: NSPanel {
         let presets = menu.addItem(withTitle: "下拉栏外观预设", action: nil, keyEquivalent: "")
         presets.submenu = options(model.shelfPresets.map { ($0.name, $0.id) },
                                   selected: model.selectedShelfPresetID, action: #selector(choosePreset(_:)))
+        presets.submenu?.addItem(.separator())
+        presets.submenu?.addItem(withTitle: "编辑外观…", action: #selector(editAppearance), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "显示全部图标", action: #selector(showAll), keyEquivalent: "")
         menu.addItem(.separator())
@@ -173,26 +192,30 @@ final class ShelfPanel: NSPanel {
     @objc private func choosePreset(_ sender: NSMenuItem) {
         if let id = sender.representedObject as? String { model.selectShelfPreset(id) }
     }
-    @objc func showAll() { model.restoreAll(); closeShelf(reason: .recovery) }
+    @objc func showAll() { model.restoreAll() }
+    @objc private func unlockAndClose() {
+        model.unlockShelf()
+        closeShelf(reason: .toggle)
+    }
     @objc func quit() { NSApp.terminate(nil) }
+    @objc private func editAppearance() {
+        if settings?.attachedSheet == nil { model.settingsPane = .appearance }
+        showSettings()
+    }
     @objc func showSettings() {
+        let wasOpen = shelf != nil
         closeShelf(reason: .settings)
         // Opening Settings does not expose always-hidden items. Show All is explicit.
-        if shelf?.isVisible != true { model.endShelfSession() }
+        if !wasOpen { model.endShelfSession() }
         if settings == nil {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 660), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-            window.title = "MBAR 设置"
-            window.isReleasedWhenClosed = false
-            window.contentMinSize = NSSize(width: 580, height: 540)
-            window.contentView = NSHostingView(rootView: SettingsView(model: model))
-            window.center(); settings = window
+            settings = SettingsWindow(model: model)
         }
+        settings?.attachSettings()
         NSApp.activate(ignoringOtherApps: true)
         settings?.makeKeyAndOrderFront(nil)
         model.refresh()
     }
     @objc func toggleShelf() {
-        if model.shelfRequested { model.cancelSnapshots(); model.applyHiding(); statusItem.button?.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: "MBAR"); return }
         if shelf?.isVisible == true { closeShelf(reason: .toggle); return }
         model.checkPermissions()
         guard model.trusted else {
@@ -204,11 +227,8 @@ final class ShelfPanel: NSPanel {
         let sourceScreen = (settings?.isKeyWindow == true ? settings?.screen : nil) ?? NSApp.currentEvent?.window?.screen
             ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
             ?? NSScreen.main
-        settings?.orderOut(nil)
-        statusItem.button?.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "正在读取图标")
-        // Load original artwork without ever changing the native bar layout.
-        model.prepareShelf { [weak self] in
-            guard let self else { return }
+        settings?.hideForShelf()
+        model.prepareShelf {
             let rect = self.statusItem.button.flatMap { button in
                 button.window?.convertToScreen(button.convert(button.bounds, to: nil))
             }
@@ -241,7 +261,8 @@ final class ShelfPanel: NSPanel {
     private func shelfFrame(anchor: CGRect, screen: NSScreen) -> CGRect {
         let bounds = screen.visibleFrame
         let size = ShelfMetrics.size(style: model.shelfStyle, itemWidths: model.collected.map(model.previewWidth),
-                                     available: bounds.insetBy(dx: 8, dy: 8).size, showsLock: model.shelfLock.showsButton, scale: model.shelfIconScale, tallestGlyphHeight: model.shelfMaxGlyphHeight)
+                                     available: bounds.insetBy(dx: 8, dy: 8).size, showsLock: model.shelfLock.showsButton,
+                                     scale: model.shelfIconScale, tallestGlyphHeight: model.shelfMaxGlyphHeight, spacing: model.shelfSpacing)
         return PanelLayout.frame(anchor: anchor, screen: bounds, requested: size,
                                  placement: model.shelfPlacement, alignment: model.shelfAlignment)
     }
@@ -265,6 +286,7 @@ final class ShelfPanel: NSPanel {
         let shelfWindows = [panel as NSWindow] + (panel.childWindows ?? [])
         for window in shelfWindows { window.alphaValue = reduceMotion ? 1 : 0 }
         panel.makeKeyAndOrderFront(nil)
+        updateDismissalMonitors()
         let primaryTop = NSScreen.screens.first?.frame.maxY ?? screen.frame.maxY
         let display = CGRect(x: screen.frame.minX, y: primaryTop - screen.frame.maxY, width: screen.frame.width, height: screen.frame.height)
         model.preferredDisplay = display
@@ -291,12 +313,20 @@ final class ShelfPanel: NSPanel {
     }
     func closeShelf(reason: ShelfCloseReason = .outside) {
         guard model.shelfLock.shouldClose(for: reason) else { return }
+        guard let panel = shelf else {
+            if reason == .recovery {
+                model.unlockShelf()
+                model.endShelfSession()
+            }
+            return
+        }
+        shelf = nil
+        removeDismissalMonitors()
         if reason == .recovery { model.unlockShelf() }
-        let wasOpen = shelf != nil
-        shelf?.orderOut(nil); shelf = nil
+        panel.orderOut(nil)
         liveIcons.stop(model: model)
         shelfAnchor = nil; shelfScreen = nil; entryClickFrame = nil
-        if wasOpen || reason == .recovery { model.endShelfSession() }
+        model.endShelfSession()
         statusItem?.button?.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: "MBAR")
     }
 }

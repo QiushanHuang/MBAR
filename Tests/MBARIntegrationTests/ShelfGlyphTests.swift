@@ -5,6 +5,24 @@ import XCTest
 @testable import MBAR
 
 final class ShelfGlyphTests: XCTestCase {
+    @MainActor func testOriginalWhiteArtworkHasAnEdgeOnWhiteWithoutFillingTheTile() throws {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency else {
+            throw XCTSkip("Requires transparent glass.")
+        }
+        let glyph = ShelfGlyph(image: image(.white), onClearGlass: true, preservesOriginalInk: true)
+            .frame(width: 20, height: 20)
+            .background(Color.white)
+        let renderer = ImageRenderer(content: glyph)
+        renderer.scale = 1
+        let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+        func red(_ x: Int) throws -> CGFloat {
+            try XCTUnwrap(bitmap.colorAt(x: x, y: 10)?.usingColorSpace(.sRGB)).redComponent
+        }
+        XCTAssertGreaterThan(try red(9), 0.98)
+        XCTAssertLessThan(try red(3), 0.58)
+        XCTAssertGreaterThan(try red(0), 0.98)
+    }
+
     @MainActor func testInkModesOnlyPaintTheSourceShape() throws {
         _ = NSApplication.shared
         let source = image(.black)

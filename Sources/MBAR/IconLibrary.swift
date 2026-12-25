@@ -289,7 +289,8 @@ private final class IconResourceWorker {
     func nativePreview(_ bundle: String) async throws -> NativeIconPreview {
         guard let app = apps[bundle], let item = app.item, app.itemCount == 1 else { throw CocoaError(.fileNoSuchFile) }
         let prepared = try await NativeIconCapture.capture(item)
-        guard apps[bundle]?.identity == app.identity, apps[bundle]?.pid == app.pid else { throw CancellationError() }
+        guard let current = apps[bundle], current.identity == app.identity, current.pid == app.pid,
+              current.itemCount == 1, let leaf = current.item, CFEqual(leaf.element, item.element) else { throw CancellationError() }
         return NativeIconPreview(prepared: prepared, identity: app.identity, pid: app.pid, capturedAt: Date())
     }
     func saveNative(_ preview: NativeIconPreview, mode: IconDisplayMode, bundle: String) throws {

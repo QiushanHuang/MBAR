@@ -48,4 +48,30 @@ final class ShelfPolicyTests: XCTestCase {
         XCTAssertNil(SnapshotCrop.rect(item: item.offsetBy(dx: -300, dy: 0), display: display, scale: 2))
         XCTAssertNil(SnapshotCrop.rect(item: item.offsetBy(dx: 0, dy: 200), display: display, scale: 2))
     }
+
+    func testLiveCaptureUsesOneBoundedStripWithExactlyTheSamePerIconPixels() throws {
+        let display = CGRect(x: -1512, y: 458, width: 1512, height: 982)
+        let left = CGRect(x: -245.5, y: 458, width: 25.5, height: 33)
+        let right = CGRect(x: -102, y: 460, width: 28.25, height: 31.25)
+        let outside = CGRect(x: 0, y: 458, width: 28, height: 33)
+        for scale: CGFloat in [1, 1.5, 2] {
+            let live = try XCTUnwrap(SnapshotStrip(items: [right, left, outside], display: display, scale: scale))
+            let full = try XCTUnwrap(SnapshotStrip(items: [right, left], display: display, scale: scale, fullWidth: true))
+            XCTAssertLessThan(live.pixels.width, full.pixels.width * 0.12)
+            XCTAssertEqual(live.sourceRect, live.sourceRect.integral)
+            XCTAssertEqual(full.sourceRect.width, display.width)
+            XCTAssertEqual(live.sourceRect.maxY, full.sourceRect.maxY)
+            XCTAssertNil(live.crop(for: outside))
+            XCTAssertNil(live.crop(for: left.offsetBy(dx: -500, dy: 0)))
+            for item in [left, right] {
+                let crop = try XCTUnwrap(live.crop(for: item))
+                XCTAssertEqual(crop.offsetBy(dx: live.pixels.minX, dy: 0), full.crop(for: item))
+                XCTAssertEqual(crop, crop.integral)
+                XCTAssertTrue(CGRect(origin: .zero, size: live.pixels.size).contains(crop))
+            }
+        }
+        XCTAssertNil(SnapshotStrip(items: [], display: display, scale: 2))
+        XCTAssertNil(SnapshotStrip(items: [outside], display: display, scale: 2))
+        XCTAssertNil(SnapshotStrip(items: [left], display: display, scale: .nan))
+    }
 }

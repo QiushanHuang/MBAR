@@ -17,9 +17,10 @@ struct HidingRuntime {
     private let runtime: HidingRuntime
     private var handles: [Int: AnyObject] = [:]
     private var leases = AssertionLifecycle()
-    private struct Request: Equatable {
+    private struct Request {
         let allowed: [String]
         let hostPID: Int
+        let hidden: Set<String>
     }
     private var requested: Request?
     private(set) var suspended = false
@@ -27,6 +28,15 @@ struct HidingRuntime {
     var onChange: ((VisibilityState.Phase, String?) -> Void)?
     init(runtime: HidingRuntime = .system) { self.runtime = runtime }
     var available: Bool { runtime.available() }
+    var lastRequestSucceeded: Bool {
+        !suspended && (state.phase == .visible || (state.phase == .hidden && requested != nil))
+    }
+    /// A pending replacement, protective older lease or newly launched app
+    /// is insufficient evidence to skip the passive geometry check.
+    func isConfirmedHidden(_ bundle: String) -> Bool {
+        !suspended && state.phase == .hidden && leases.pending == nil
+            && leases.active == state.generation && requested?.hidden.contains(bundle) == true
+    }
     private func release(_ ids: [Int]) {
         for id in ids { runtime.release(handles.removeValue(forKey: id)) }
     }
@@ -48,11 +58,10 @@ struct HidingRuntime {
         guard !selected.isEmpty else { restore(); return }
         guard available else { onChange?(state.phase, "当前系统的隐藏接口不可用。"); return }
         let allowed = MenuPolicy.allowed(running: running, hidden: selected, own: own).sorted()
-        let request = Request(allowed: allowed, hostPID: hostPID)
         // Deduplicate within a host process only. A replacement MenuBarAgent
         // cannot inherit the previous process's native assertion.
-        guard requested != request else { return }
-        requested = request
+        guard requested?.hostPID != hostPID || requested?.allowed != allowed else { return }
+        requested = Request(allowed: allowed, hostPID: hostPID, hidden: running.subtracting(allowed))
         let token = state.begin()
         release(leases.begin(token))
         onChange?(.activating, nil)

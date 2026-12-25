@@ -1,6 +1,12 @@
 # 图标提取方法与边界
 
-静态资源与手动快照适用于 v0.5.0 起的版本。下节的定期刷新从 v0.7.0 起提供。
+MBAR 优先使用本地资源或用户选择的图片。原生快照与实时图像刷新需要屏幕录制权限。静态资源与单项快照从 0.5.0 起提供，定期刷新从 0.7.0 起提供。
+
+## 0.8.1 的三种读取方式
+
+- **单项读取**。菜单栏中已可见的图标可直接预览。启用隐藏后，已收纳的单项可用「临时显示并读取」。MBAR 只在这次操作期间临时显示目标应用，读完恢复隐藏，用户确认后才保存。
+- **批量补全**。「补全图标…」默认勾选符合条件且没有手动覆盖的缺失项。核对列表后点「读取并保存」，每项独立读取，自动保存合格快照。停止时保留已保存项。「始终隐藏」和多项目应用不会进入补全列表。
+- **被动刷新**。下拉栏打开且启用「刷新可见的原生图标」时，MBAR 在同一显示器上按目标图标的横向范围合并采样。不会为了定期刷新而展开隐藏项目。原生菜单关闭时，若下拉栏仍开着，会尝试在图标重新隐藏前保存本次会话的最后一帧。收起后清空。
 
 ## macOS 27 上哪些图标能更新
 
@@ -9,12 +15,12 @@
 | 情况 | 下拉栏采用的方法 |
 | --- | --- |
 | 项目在当前显示器上可见，应用只有一个菜单项目，位置可确认 | 默认关闭的「刷新可见的原生图标」开启后，使用 ScreenCaptureKit 批量读取菜单栏；比对采集前两次及采集后的位置和身份，再逐项检查裁切质量。成功时每轮结束后约两秒再采样。 |
-| 原生图标隐藏，但应用主动提供状态值 | 已验证的 Clash Verge Rev 适配可在辅助功能标题提供网速时重新绘制数值。该路径本身无需录屏。本机 Clash 当前标题为空；格式已与上游实现及解析测试核对。 |
+| 原生图标隐藏，但应用主动提供状态值 | MBAR 可识别辅助功能标题中明确标注的 CPU、GPU、内存、电量百分比或传输速度。Clash Verge Rev 另有专用网速适配。仅解析标题无需录屏，读数取决于应用提供的内容。 |
 | 原生项目持续隐藏且未提供动态内容 | 继续使用已配置的静态来源。缺少图标时可从下拉栏点击该项进行配置。手选资源及自定义图片始终优先。 |
 
 AppKit 的 `NSStatusItem.button` 从应用持有的状态项目访问按钮。此次在 Apple 文档及下列实现中，未找到通用的跨进程接口，可以直接得到另一应用持续隐藏项目的实时图像。ScreenCaptureKit 允许包含菜单栏画面，读取到的内容取决于系统实际绘制的项目。[Apple NSStatusItem.button](https://developer.apple.com/documentation/appkit/nsstatusitem/button) · [Apple SCContentFilter.includeMenuBar](https://developer.apple.com/documentation/screencapturekit/sccontentfilter/includemenubar)
 
-Thaw 在项目临时可见时取得图像，并处理打开菜单造成的高亮。baaar 会临时显示一批隐藏项目并截图缓存。MBAR 仅在项目自然可见时采样，采样期间保持系统原有显示方式。[Thaw 缓存逻辑](https://github.com/thaw-app/Thaw/blob/8b34c731f9abb02dd0f9092e14327178d30f5e6a/Thaw/Items/Capture/ConcealedCapturePersistence.swift) · [baaar 的实现说明](https://github.com/bylaaabs/baaar/blob/fcecf22d75a5fd88963c3cb3fc71a5d2a852cd7f/README.md#how-it-works) · [Clash 网速标题实现](https://github.com/clash-verge-rev/clash-verge-rev/blob/3f7af9ab022d04ebc45d96b56b58cd67e90fe90d/src-tauri/src/utils/tray_speed.rs)
+Thaw 在项目临时可见时取得图像，并处理打开菜单造成的高亮。baaar 会临时显示一批隐藏项目并截图缓存。MBAR 的定期刷新保持原有显示方式。手动发起的单项读取和批量补全可以临时显示收纳项。[Thaw 缓存逻辑](https://github.com/thaw-app/Thaw/blob/8b34c731f9abb02dd0f9092e14327178d30f5e6a/Thaw/Items/Capture/ConcealedCapturePersistence.swift) · [baaar 的实现说明](https://github.com/bylaaabs/baaar/blob/fcecf22d75a5fd88963c3cb3fc71a5d2a852cd7f/README.md#how-it-works) · [Clash 网速标题实现](https://github.com/clash-verge-rev/clash-verge-rev/blob/3f7af9ab022d04ebc45d96b56b58cd67e90fe90d/src-tauri/src/utils/tray_speed.rs)
 
 可用 `MBAR_SHELF_PROBE_BUNDLES` 指定当前主屏上自然可见的应用，运行 `swift test --filter ShelfSamplingTests.testOpenShelfPollsVisibleItemsAndReleasesFramesOnClose`，检查成功轮数、不同图像数及关闭后的清理。
 
@@ -39,20 +45,19 @@ Assets.car 的模板属性同时参考索引与 AppKit 实际返回的 `isTempla
 
 ## 使用当前原生图标
 
-1. 让目标图标在系统菜单栏中保持可见。
-2. MBAR 设置 → 对应应用的“图标…” → “读取当前原生图标”。
+1. 让目标图标在系统菜单栏中保持可见，或在已收纳的应用上使用「临时显示并读取」。
+2. 进入设置 → 菜单栏应用 → 对应应用的「图标…」，点「读取当前原生图标」或「临时显示并读取」。
 3. 检查明暗背景预览，再点“使用原生快照”。之后可将应用设为“收入下拉栏”（v0.5.0 中为“自动隐藏”）。
 
 此功能需要已有的辅助功能及屏幕录制权限。普通资源加载不需要录屏权限。
-MBAR 不为取图主动展开系统栏，也不会临时取消其他应用的隐藏。
+单项读取只对用户指定的收纳应用临时解除隐藏，其他应用沿用原来的设置。
 不可见、被遮挡、位置变化、疑似边缘裁切、空白或明显淡化的图像不会采用。
 白色透明字形可转换为模板显示，彩色字形保留原色，用户也可在保存前调整。
 
-保存的是静态图标及采集时间，不是实时图表或当前状态承诺。只在用户确认后保存目标
-裁切图，不保存整条菜单栏、桌面或其他窗口。应用版本变化后要求重新采集。
+保存的是静态图标及采集时间，不是实时图表或当前状态承诺。单项预览经确认后保存，批量读取按开始前勾选的范围自动保存有效裁切图，不保存整条菜单栏、桌面或其他窗口。应用版本变化后要求重新采集。
 资源库映射还保存 Assets.car 文件摘要；资源库内容发生变化时要求重新确认，防止缓存旧图误用。
 
-## 实测结果与尚存限制
+## 早期版本的实测与限制
 
 同一批 20 个正在运行的菜单栏应用中，通用扫描找到至少一个候选的数量由 4 个增加到 15 个。
 这是候选覆盖率，不是 15 个都自动匹配成功，也不代表候选都与当前原生状态一致。

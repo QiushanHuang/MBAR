@@ -48,6 +48,81 @@ final class ShelfSamplingTests: XCTestCase {
         } catch { XCTAssertTrue(error is CancellationError) }
     }
 
+    @MainActor func testAlreadyCancelledReadDoesNotQueryAnotherProcess() async {
+        let item = MenuItem(id: "a", bundle: "a", name: "A", title: "A", pid: getpid(),
+                            element: AXUIElementCreateApplication(getpid()), frame: .zero)
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await NativeIconCapture.sample([item], frames: { _ in
+                XCTFail("Cancelled before geometry")
+                return []
+            }, capture: { _ in
+                XCTFail("Cancelled before capture")
+                return CapturedIcons(images: [:])
+            })
+        }
+        do {
+            _ = try await task.value
+            XCTFail("Expected cancellation")
+        } catch { XCTAssertTrue(error is CancellationError) }
+    }
+
+    @MainActor func testMenuCloseRefreshesOnlyTheVisibleClickedItemWhileTheShelfStaysOpen() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: folder.lastPathComponent))
+        let library = IconLibrary(directory: folder)
+        let model = AppModel(iconLibrary: library, defaults: defaults)
+        defer {
+            library.shutdown()
+            defaults.removePersistentDomain(forName: folder.lastPathComponent)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let items = ["one", "two"].map {
+            MenuItem(id: $0, bundle: $0, name: $0, title: "", pid: getpid(),
+                     element: AXUIElementCreateApplication(getpid()), frame: nil)
+        }
+        model.items = items
+        model.policy = ShelfPolicy(assignments: ["one": .automatic, "two": .automatic])
+        model.shelfVisible = { true }
+        let cg = try XCTUnwrap(NSImage(data: IconLibraryTests().png())?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let icon = try XCTUnwrap(NativeIconQuality.bitmap(cg))
+        var requests = [[String]]()
+        let targeted = expectation(description: "Immediate sample of the clicked menu item")
+        let resumed = expectation(description: "Regular polling resumes after the target is hidden")
+        let service = ShelfLiveIcons { batch, _ in
+            requests.append(batch.map(\.id))
+            if batch.count == 1 {
+                targeted.fulfill()
+                return NativeIconBatch(icons: [batch[0].id: icon])
+            }
+            if requests.contains(["two"]) { resumed.fulfill() }
+            return NativeIconBatch()
+        }
+        defer { service.stop(model: model) }
+        service.start(model: model, display: .zero)
+        XCTAssertNil(model.onShelfMenuClosed)
+        model.shelfLiveIcons = true
+        service.start(model: model, display: .zero)
+        await Task.yield()
+        let refresh = try XCTUnwrap(model.onShelfMenuClosed)
+        refresh(items[1], { true })
+        await fulfillment(of: [targeted], timeout: 1)
+        XCTAssertEqual(requests.last, ["two"])
+        let captured = try XCTUnwrap(model.shelfImage(for: items[1]))
+        await fulfillment(of: [resumed], timeout: 3)
+        XCTAssertTrue(model.shelfImage(for: items[1]) === captured)
+        XCTAssertTrue(model.shelfIconDescription(for: items[1]).contains("快照"))
+        let count = requests.count
+        refresh(items[0], { false })
+        model.shelfVisible = { false }
+        refresh(items[0], { true })
+        await Task.yield()
+        XCTAssertEqual(requests.count, count)
+        service.stop(model: model)
+        XCTAssertNil(model.onShelfMenuClosed)
+        XCTAssertTrue(model.liveImages.isEmpty)
+    }
+
     /// Opt-in read-only probe of the entire polling session, including fallback on close.
     @MainActor func testOpenShelfPollsVisibleItemsAndReleasesFramesOnClose() async throws {
         guard let setting = ProcessInfo.processInfo.environment["MBAR_SHELF_PROBE_BUNDLES"] else {
@@ -67,12 +142,19 @@ final class ShelfSamplingTests: XCTestCase {
         model.iconLibrary.reconcile(model.items, priority: bundles)
         model.shelfLiveIcons = true
         model.shelfVisible = { true }
-        let service = ShelfLiveIcons()
+        // Counts are successful native passes, independent of how often the
+        // immutable artwork changes and needs to be republished.
+        var counts: [String: Int] = [:]
+        let sample = ShelfLiveIcons.nativeSampler()
+        let service = ShelfLiveIcons { items, display in
+            let batch = try await sample(items, display)
+            for id in batch.icons.keys { counts[id, default: 0] += 1 }
+            return batch
+        }
         service.start(model: model, display: CGDisplayBounds(CGMainDisplayID()))
         defer { service.stop(model: model); model.iconLibrary.shutdown() }
         var unique: [String: Set<String>] = [:]
         var previous: [String: NSImage] = [:]
-        var counts: [String: Int] = [:]
         let deadline = ContinuousClock.now + .seconds(16)
         while ContinuousClock.now < deadline {
             for item in model.items {
@@ -80,7 +162,6 @@ final class ShelfSamplingTests: XCTestCase {
                       let data = sample.image.tiffRepresentation else { continue }
                 previous[item.id] = sample.image
                 unique[item.id, default: []].insert(IconDigest.sha256(data))
-                counts[item.id, default: 0] += 1
             }
             if counts.count == bundles.count && counts.values.allSatisfy({ $0 >= 3 }) { break }
             try await Task.sleep(for: .milliseconds(150))
@@ -88,6 +169,7 @@ final class ShelfSamplingTests: XCTestCase {
         XCTAssertEqual(counts.count, bundles.count)
         for item in model.items {
             XCTAssertGreaterThanOrEqual(counts[item.id, default: 0], 2)
+            XCTAssertFalse(unique[item.id, default: []].isEmpty)
             print("SHELF_PROBE \(item.bundle) accepted=\(counts[item.id, default: 0]) distinct=\(unique[item.id]?.count ?? 0)")
         }
         model.shelfVisible = { false }

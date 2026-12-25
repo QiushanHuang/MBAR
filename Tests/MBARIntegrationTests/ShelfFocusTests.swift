@@ -5,6 +5,46 @@ import XCTest
 @testable import MBAR
 
 final class ShelfFocusTests: XCTestCase {
+    @MainActor func testEmptyShelfHasOneKeyboardActionThatReturnsToTheApplicationList() throws {
+        _ = NSApplication.shared
+        let suite = "MBAR.EmptyShelf." + UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let model = AppModel(iconLibrary: IconLibrary(directory: directory), defaults: defaults)
+        var calls = 0
+        model.showSettings = { calls += 1 }
+        for style in ShelfStyle.allCases {
+            for side in ShelfToolsSide.allCases {
+                model.settingsPane = .appearance
+                model.shelfStyle = style
+                model.shelfToolsSide = side
+                let size = ShelfMetrics.size(style: style, itemWidths: [], available: .init(width: 450, height: 250), showsLock: true)
+                let window = ShelfPanel(contentRect: CGRect(origin: .init(x: -5000, y: -5000), size: size),
+                                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+                let host = ShelfHostingView(rootView: ShelfView(model: model, width: size.width, height: size.height))
+                window.contentView = host
+                window.orderFrontRegardless()
+                defer { window.orderOut(nil) }
+                host.layoutSubtreeIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.035))
+                let buttons = shelfButtons(in: host)
+                XCTAssertEqual(buttons.count, 3)
+                let add = try XCTUnwrap(buttons.first { $0.accessibilityLabel() == "收纳应用" })
+                let first = try XCTUnwrap(buttons.first { $0.accessibilityLabel() == "锁定下拉栏" })
+                XCTAssertTrue(window.makeFirstResponder(host))
+                window.sendEvent(try tabEvent(window: window))
+                XCTAssertTrue(window.firstResponder === (style == .strip && side == .left ? first : add))
+                add.keyDown(with: try keyEvent(window: window, keyCode: 36))
+                XCTAssertEqual(model.settingsPane, .apps)
+            }
+        }
+        XCTAssertEqual(calls, 6)
+    }
+
     @MainActor func testTabAndShiftTabFollowVisibleOrderAndWrap() throws {
         let (window, buttons, focus) = makeShelf()
         let first = buttons[0], second = buttons[1], last = buttons[2]

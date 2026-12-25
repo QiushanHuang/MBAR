@@ -2,6 +2,23 @@ import AppKit
 import MBARCore
 import SwiftUI
 
+/// Keep per-app decisions local to the image. Labels and controls always use
+/// the shelf's palette. A fixed custom color opts out of adaptive sampling.
+struct ShelfItemGlyph: View {
+    let image: NSImage?
+    let appearance: ShelfAppearance
+    let style: ShelfItemStyle
+    let preserveOriginal: Bool
+
+    var body: some View {
+        let resolved = style.resolving(appearance)
+        ShelfGlyph(image: image, onClearGlass: resolved.material.usesGlassForeground,
+                   treatment: resolved.iconTreatment, preservesOriginalInk: preserveOriginal,
+                   forceOriginal: style.mode == .original)
+            .environment(\.shelfPalette, resolved)
+    }
+}
+
 /// Paint the source exactly once. Some tray drawings encode their eyes, fine lines,
 /// and inactive dots entirely in alpha, including intermediate coverage.
 struct ShelfGlyph: View {
@@ -11,15 +28,18 @@ struct ShelfGlyph: View {
     private let treatment: ShelfIconTreatment
     private let selected: Bool
     private let preservesOriginalInk: Bool
+    private let forceOriginal: Bool
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.shelfPalette) private var palette
 
     init(image: NSImage?, onClearGlass: Bool, treatment: ShelfIconTreatment = .automatic,
-         preservesOriginalInk: Bool = false) {
+         preservesOriginalInk: Bool = false, forceOriginal: Bool = false) {
         self.image = image
         self.onClearGlass = onClearGlass
         self.treatment = treatment
         self.preservesOriginalInk = preservesOriginalInk
+        self.forceOriginal = forceOriginal
         symbol = "circle.dotted"
         selected = false
     }
@@ -31,31 +51,57 @@ struct ShelfGlyph: View {
         self.treatment = treatment
         self.selected = selected
         preservesOriginalInk = false
+        forceOriginal = false
     }
 
     var body: some View {
-        let template = image.map {
-            $0.isTemplate || (onClearGlass && (!reduceTransparency || treatment != .automatic) && !preservesOriginalInk && Self.usesSingleInk($0))
+        let unified = !forceOriginal && palette?.monochrome == true
+        let artwork = image.map { original in
+            unified && !original.isTemplate ? Self.monochromeImage(original) : original
+        }
+        let template = artwork.map {
+            !forceOriginal && ($0.isTemplate ||
+            ((onClearGlass || palette != nil) && !preservesOriginalInk && Self.usesSingleInk($0)))
         } ?? true
-        let source = image.map(Image.init(nsImage:)) ?? Image(systemName: symbol)
+        let source = artwork.map(Image.init(nsImage:)) ?? Image(systemName: symbol)
         let glyph = source.renderingMode(template ? .template : .original)
             .resizable().interpolation(.high).scaledToFit()
         if template {
-            glyph.shelfInk(clearGlass: onClearGlass, treatment: treatment,
-                           secondary: image == nil && !onClearGlass, selected: selected)
-        } else if onClearGlass && !reduceTransparency, let image {
+            glyph.symbolRenderingMode(.monochrome)
+                .shelfInk(clearGlass: onClearGlass, treatment: treatment, selected: selected, glyph: true)
+        } else if (onClearGlass || palette != nil) && !reduceTransparency, let image {
             // Preserve original RGB; only the edge needs separation from a like-colored background.
-            let dark = Self.analysis(of: image).darkArtwork
-            glyph.shadow(color: (dark ? Color.white : Color.black).opacity(contrast == .increased ? 1 : 0.85),
-                         radius: 0.85, y: 0.5)
+            let profile = Self.analysis(of: image)
+            let edge = profile.darkArtwork ? Color.white : Color.black
+            if profile.singleInk {
+                // An explicitly original monochrome image cannot switch ink.
+                // Surround its silhouette while keeping its own pixels intact.
+                glyph.background {
+                    edge.opacity(contrast == .increased ? 1 : 0.80).mask {
+                        ZStack {
+                            glyph.offset(x: -1)
+                            glyph.offset(x: 1)
+                            glyph.offset(y: -1)
+                            glyph.offset(y: 1)
+                            glyph.blendMode(.destinationOut)
+                        }.compositingGroup()
+                    }
+                }.opacity(iconOpacity)
+            } else {
+                glyph.shadow(color: edge.opacity(contrast == .increased ? 1 : 0.85), radius: 0.85, y: 0.5)
+                    .opacity(iconOpacity)
+            }
         } else {
-            glyph
+            glyph.opacity(iconOpacity)
         }
     }
+
+    private var iconOpacity: Double { contrast == .increased ? 1 : palette?.iconOpacity ?? 1 }
 
     private final class ArtworkAnalysis: NSObject {
         let singleInk: Bool
         let darkArtwork: Bool
+        var mask: NSImage?
 
         init(_ image: NSImage) {
             guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
@@ -97,4 +143,19 @@ struct ShelfGlyph: View {
     }
 
     @MainActor static func usesSingleInk(_ image: NSImage) -> Bool { analysis(of: image).singleInk }
+
+    @MainActor static func monochromeImage(_ image: NSImage) -> NSImage {
+        let entry = analysis(of: image)
+        if let mask = entry.mask { return mask }
+        // Drawing-handler and vector originals need a Retina representation
+        // before converting their colors to a mask. Image-backed sources keep
+        // their own pixel grid when AppKit selects the representation.
+        let scale = AffineTransform(scale: 2) as NSAffineTransform
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: [.ctm: scale]),
+              let bitmap = ShelfMonochrome.mask(for: cg) else { return image }
+        let mask = NSImage(cgImage: bitmap, size: image.size)
+        mask.isTemplate = true
+        entry.mask = mask
+        return mask
+    }
 }
