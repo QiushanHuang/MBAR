@@ -25,7 +25,7 @@ struct IconSettingsView: View {
     @State private var confirmsReset = false
     @State private var confirmsDismiss = false
     @State private var confirmsUndo = false
-    @State private var needsCaptureAuthorization = false
+    @StateObject private var captureGuide = CaptureGuideSession()
     @State private var resetDetails = ""
     private var needsReveal: Bool { model?.shouldRevealForCapture(bundle) == true }
     private var entry: IconEntry { library.entry(bundle) }
@@ -160,16 +160,20 @@ struct IconSettingsView: View {
                             candidateButton(candidate)
                         }
                     }.padding(2)
-                }.frame(height: needsCaptureAuthorization ? 110 : 180)
+                }.frame(height: captureGuide.required ? 86 : 180)
             }
             if !entry.message.isEmpty { Text(entry.message).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            if needsCaptureAuthorization {
+            if captureGuide.required {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(L("icon.allowMBARToCaptureMenuBar")).font(.subheadline.bold())
+                    if let target = PermissionTarget.current {
+                        PermissionFileCard(pane: .screenCapture, target: target, compact: true)
+                    } else {
+                        Text(L("icon.allowMBARToCaptureMenuBar")).font(.subheadline.bold())
+                    }
                     Text(L("icon.allowScreenRecordingInSystemSettings"))
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     HStack {
-                        Button(L("icon.screenRecordingSettings")) { ScreenCaptureAccess.shared.openSettings() }
+                        Button(L("recording.showGuide"), action: captureGuide.reopen)
                         Button(L("icon.retryCapture"), action: captureNative).disabled(working)
                         if AppRelauncher.available {
                             Button(L("icon.restartMBAR")) {
@@ -178,9 +182,9 @@ struct IconSettingsView: View {
                             }.disabled(working)
                         }
                     }
-                }.padding(12).background(Color.orange.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+                }.padding(10).settingsGroup()
             }
-            if !needsCaptureAuthorization, let error = message ?? library.storageError {
+            if !captureGuide.required, let error = message ?? library.storageError {
                 Text(error).font(.caption).foregroundStyle(error == L("common.saved") ? Color.secondary : Color.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -234,7 +238,10 @@ struct IconSettingsView: View {
         }.padding(22).frame(width: AppLanguage.current == .english ? 660 : 600)
             .interactiveDismissDisabled(hasDraft || working)
             .onAppear { library.scanCandidates(bundle) }
-            .onDisappear { readTask?.cancel() }
+            .onDisappear {
+                readTask?.cancel()
+                captureGuide.finish()
+            }
             .alert(L("icon.restoreAutomaticMatchingDetail"), isPresented: $confirmsReset) {
                 Button(L("common.cancel"), role: .cancel) {}
                 Button(L("icon.restore")) { perform { try library.reset(bundle) } }
@@ -354,11 +361,12 @@ struct IconSettingsView: View {
                     result = try await library.nativePreview(bundle)
                 }
                 try Task.checkCancellation()
-                native = result; selected = nil; imported = nil; mode = result.prepared.mode; needsCaptureAuthorization = false
+                native = result; selected = nil; imported = nil; mode = result.prepared.mode
+                captureGuide.finish()
             } catch is CancellationError { message = L("icon.captureCanceled") }
             catch {
-                needsCaptureAuthorization = ScreenCaptureAccess.isPermissionDenied(error)
-                message = needsCaptureAuthorization ? L("icon.macosHasNotGrantedThisCopy") : error.localizedDescription
+                guard !Task.isCancelled else { return }
+                message = captureGuide.report(error) ? nil : error.localizedDescription
             }
         }
     }

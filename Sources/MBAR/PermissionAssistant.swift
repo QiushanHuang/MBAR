@@ -55,18 +55,40 @@ struct PermissionTarget: Equatable {
 
 @MainActor final class PermissionAssistant: NSObject, NSWindowDelegate {
     static let shared = PermissionAssistant()
-    private var panel: NSPanel?
+    private(set) var panel: NSPanel?
     private var watch: Task<Void, Never>?
     private var resetting = false
     private weak var owner: AppModel?
+    private var screenRequest: UUID?
+    private let currentTarget: () -> PermissionTarget?
+    private let openSettings: (URL) -> Bool
+    private let isAllowed: (PermissionPane) -> Bool
 
-    func show(_ pane: PermissionPane, model: AppModel? = nil) {
+    override convenience init() {
+        self.init(target: { PermissionTarget.current }, open: { NSWorkspace.shared.open($0) }, allowed: { $0.allowed() })
+    }
+
+    init(target: @escaping () -> PermissionTarget?, open: @escaping (URL) -> Bool,
+         allowed: @escaping (PermissionPane) -> Bool) {
+        currentTarget = target
+        openSettings = open
+        isAllowed = allowed
+        super.init()
+    }
+
+    func dismissScreenGuide(for request: UUID) {
+        guard screenRequest == request else { return }
+        panel?.close()
+    }
+
+    func show(_ pane: PermissionPane, model: AppModel? = nil, request: UUID? = nil) {
         guard !resetting else { return }
-        guard let target = PermissionTarget.current else {
-            NSWorkspace.shared.open(pane.url)
+        guard let target = currentTarget() else {
+            _ = openSettings(pane.url)
             return
         }
         owner = model
+        screenRequest = pane == .screenCapture ? request : nil
         present(pane, target: target, resetSucceeded: nil)
     }
 
@@ -102,24 +124,26 @@ struct PermissionTarget: Equatable {
         panel.title = "MBAR · " + pane.title
         panel.isReleasedWhenClosed = false
         panel.isFloatingPanel = true
+        // A file drag must start even while an icon picker or batch sheet is open.
+        panel.worksWhenModal = true
         panel.hidesOnDeactivate = false
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         panel.delegate = self
-        let opened = NSWorkspace.shared.open(pane.url)
+        let opened = openSettings(pane.url)
         let guide = PermissionGuide(pane: pane, target: target, resetSucceeded: resetSucceeded, opened: opened,
                                     check: { [weak self] in self?.finishIfAllowed(pane) ?? false })
         let host = NSHostingView(rootView: guide)
         panel.contentView = host
         panel.setContentSize(host.fittingSize)
-        if isNew, let frame = screen?.visibleFrame {
+        if isNew || panel.screen != screen, let frame = screen?.visibleFrame {
             panel.setFrameTopLeftPoint(CGPoint(x: max(frame.minX, frame.maxX - panel.frame.width - 18),
                                                y: min(frame.maxY, frame.midY + panel.frame.height / 2)))
         }
         panel.orderFrontRegardless()
         // Limit polling to this explicit, visible guide. Screen capture
         // preflight can be stale, so never use it to gate a real snapshot.
-        guard !pane.allowed() else { return }
+        guard !isAllowed(pane) else { return }
         watch = Task { [weak self] in
             for _ in 0..<90 {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
@@ -141,7 +165,7 @@ struct PermissionTarget: Equatable {
     }
 
     private func finishIfAllowed(_ pane: PermissionPane) -> Bool {
-        guard pane.allowed() else { return false }
+        guard isAllowed(pane) else { return false }
         let model = owner
         panel?.close()
         if pane == .accessibility { model?.refreshContents() }
@@ -153,6 +177,7 @@ struct PermissionTarget: Equatable {
         watch = nil
         panel = nil
         owner = nil
+        screenRequest = nil
     }
 }
 
@@ -166,7 +191,8 @@ struct PermissionGuide: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(resetSucceeded == true ? L("permissions.accessResetAddMBARAgain") : L("permissions.dragMBARToThePermissionsList"))
+            Text(pane == .screenCapture ? L("recording.guideTitle") :
+                    resetSucceeded == true ? L("permissions.accessResetAddMBARAgain") : L("permissions.dragMBARToThePermissionsList"))
                 .font(.headline)
             if !opened {
                 Text(L("permissions.openSystemSettingsPrivacySecurity0", pane.title)).foregroundStyle(.secondary)
@@ -175,28 +201,12 @@ struct PermissionGuide: View {
                 Label(L("permissions.resetFailedSelectTheOldMBAR"), systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
             }
-            ZStack {
-                HStack(spacing: 12) {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: target.url.path))
-                        .resizable().frame(width: 54, height: 54)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(target.url.lastPathComponent).fontWeight(.medium)
-                        Text(L("permissions.dragToSystemSettings")).font(.callout).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "hand.draw").font(.title2).foregroundStyle(Color.mbarAccent)
-                }.padding(12)
-                AppFileDrag(target: target)
-            }
-            .frame(height: 82)
-            .background(Color.mbarAccent.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-            .help(target.url.path)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(L("permissions.dragMBARToThe0List", pane.title))
+            PermissionFileCard(pane: pane, target: target)
             Text(pending
                  ? L("permissions.accessNotDetectedYetEnableMBAR")
-                 : L("permissions.ifMBARIsListedTurnIt"))
+                 : pane == .screenCapture ? L("recording.instructions") : L("permissions.ifMBARIsListedTurnIt"))
                 .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(minHeight: 54, alignment: .topLeading)
             HStack {
                 Button(L("permissions.showInFinder")) { NSWorkspace.shared.activateFileViewerSelecting([target.url]) }
@@ -208,6 +218,36 @@ struct PermissionGuide: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding(16).frame(width: AppLanguage.current == .english ? 382 : 332)
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+/// Both the floating guide and the inline recovery row drag the exact
+/// running app. There is no dependency on a Finder selection or the clipboard.
+struct PermissionFileCard: View {
+    let pane: PermissionPane
+    let target: PermissionTarget
+    var compact = false
+
+    var body: some View {
+        HStack(spacing: compact ? 9 : 12) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: target.url.path))
+                .resizable().frame(width: compact ? 36 : 54, height: compact ? 36 : 54)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(target.url.lastPathComponent).fontWeight(.medium)
+                Text(pane == .screenCapture ? L("recording.dragToList") : L("permissions.dragToSystemSettings"))
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 2)
+            Image(systemName: "hand.draw").font(.title2).foregroundStyle(Color.mbarAccent)
+        }
+        .padding(compact ? 8 : 12)
+        .frame(maxWidth: .infinity, minHeight: compact ? 52 : 82)
+        .background(Color.mbarAccent.opacity(0.08), in: RoundedRectangle(cornerRadius: compact ? 9 : 12))
+        .overlay { AppFileDrag(target: target) }
+        .help(target.url.path)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("permissions.dragMBARToThe0List", pane.title))
     }
 }
 

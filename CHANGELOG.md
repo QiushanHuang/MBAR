@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.6](docs/releases/v0.8.6.md#english) — 2026-12-26
+
+Build 35 · A drag guide for Screen Recording access.
+
+- When macOS denies an individual snapshot or batch fill, MBAR opens the relevant System Settings pane and a floating guide. Drag the running copy from either the guide or the original window.
+- Open **Screen Recording Guide…** from the menu bar arrow at any time. A repeated denial keeps the retry controls available without reopening Settings repeatedly. Background refresh leaves the guide closed.
+- The guide does not reset permissions, grant access or capture an image on its own.
+
 ## [0.8.5](docs/releases/v0.8.5.md#english) — 2026-12-26
 
 Build 34 · One-click native snapshots for hidden icons.
@@ -141,6 +149,14 @@ artwork, limited adapters and physical-display compatibility limits are document
 in the README. Local prototype versions before 0.4.0 were not GitHub releases.
 
 ## 中文
+
+### [0.8.6](docs/releases/v0.8.6.md#中文) — 2026-12-26
+
+构建 35 · 录屏授权拖放向导。
+
+- 手动读取或批量补全被 macOS 拒绝录屏时，自动打开对应的系统设置页和悬浮向导。可从向导或原窗口拖入正在运行的 MBAR。
+- 右键点箭头即可打开「录屏授权向导…」。重复被拒时保留重试入口，不反复打开设置。后台刷新不会自动弹窗。
+- 浮窗不重置权限、不代为授权，也不会自行触发截图。
 
 ### [0.8.5](docs/releases/v0.8.5.md#中文) — 2026-12-26
 

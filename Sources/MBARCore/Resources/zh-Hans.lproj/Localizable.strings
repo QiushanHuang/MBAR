@@ -132,7 +132,7 @@
 "batch.pausedIconsSaved0" = "已暂停，本次保存 %1$@ 个图标。";
 "batch.saved0Of1Icons" = "本次保存 %1$@ / %2$@ 个图标。";
 "batch.screenRecordingPermissionRequired" = "需要屏幕录制权限";
-"batch.screenRecordingSettings" = "屏幕录制设置";
+"batch.screenRecordingSettings" = "录屏授权向导…";
 "batch.stopCapture" = "停止读取";
 "batch.stoppedIconsSaved0" = "已停止，本次保存 %1$@ 个图标。";
 "canvas.accentColor" = "点缀颜色";
@@ -250,7 +250,7 @@
 "icon.aboutNativeCapture" = "读取原生图标说明";
 "icon.aboutThePreviews" = "图标预览说明";
 "icon.allowMBARToCaptureMenuBar" = "允许 MBAR 读取菜单栏画面";
-"icon.allowScreenRecordingInSystemSettings" = "在系统设置中允许屏幕录制后重试。若已允许但仍失败，请重启 MBAR。";
+"icon.allowScreenRecordingInSystemSettings" = "允许 MBAR 录屏后重新读取。如果系统要求重启，请点「重启 MBAR」。";
 "icon.appVersionAtSelection01" = "选择时应用版本：%1$@ (%2$@)";
 "icon.automaticMatchingUsesTheNameAnd" = "自动匹配依据资源名称与图像特征，尚未验证与原生图标完全一致。";
 "icon.availableIcons" = "候选图标";
@@ -592,6 +592,11 @@
 "recipe.useA2424CanvasStart" = "路径需在 24 × 24 画布内，以 stroke M 或 fill M 开头，坐标和指令用空格分隔。";
 "recipe.useRGBOrRRGGBBForColors" = "颜色请用 #RGB 或 #RRGGBB。";
 "recipe.useSourceToReferenceTheIcon" = "可用 source 引用 MBAR 中已保存的图标，不需要提供原文件。";
+"recording.dragToList" = "拖到「录屏与系统录音」列表";
+"recording.guideTitle" = "允许 MBAR 读取菜单栏图标";
+"recording.instructions" = "已有 MBAR 时打开开关并确认。如果列表不接受拖放，点「＋」，把上方卡片拖到文件选择窗口。完成后回到 MBAR 重试。";
+"recording.menu" = "录屏授权向导…";
+"recording.showGuide" = "显示拖放向导…";
 "resources.aResourcePathGoesOutsideThe" = "资源路径超出应用目录";
 "resources.candidateLimitReachedMenuBarIcons" = "候选数量达到上限，已优先读取菜单图标";
 "resources.couldNotFullyReadTheAsset" = "无法完整读取图像资源库（Assets.car）";

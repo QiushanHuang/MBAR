@@ -13,7 +13,7 @@ struct NativeFillView: View {
     @State private var active: String?
     @State private var task: Task<Void, Never>?
     @State private var notice: String?
-    @State private var needsPermission = false
+    @StateObject private var captureGuide = CaptureGuideSession()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -35,9 +35,12 @@ struct NativeFillView: View {
             }
             .listStyle(.bordered(alternatesRowBackgrounds: true))
             if let notice { Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true) }
+            if captureGuide.required, let target = PermissionTarget.current {
+                PermissionFileCard(pane: .screenCapture, target: target, compact: true)
+            }
             HStack {
-                if needsPermission {
-                    Button(L("batch.screenRecordingSettings")) { ScreenCaptureAccess.shared.openSettings() }
+                if captureGuide.required {
+                    Button(L("recording.showGuide"), action: captureGuide.reopen)
                 }
                 Spacer()
                 if let task {
@@ -56,7 +59,10 @@ struct NativeFillView: View {
             targets = model.missingNativeItems
             selected = Set(targets.map(\.id))
         }
-        .onDisappear { task?.cancel() }
+        .onDisappear {
+            task?.cancel()
+            captureGuide.finish()
+        }
     }
 
     private func canFill(_ item: MenuItem) -> Bool {
@@ -68,7 +74,6 @@ struct NativeFillView: View {
     private func start() {
         guard task == nil else { return }
         notice = nil
-        needsPermission = false
         task = Task { @MainActor in
             defer { active = nil; task = nil }
             var saved = 0
@@ -81,6 +86,7 @@ struct NativeFillView: View {
                     guard canFill(item) else { throw NativeReadError.changed }
                     let preview = try await model.readNativePreview(item.bundle, intent: .batch)
                     try Task.checkCancellation()
+                    captureGuide.finish()
                     guard canFill(item) else { throw NativeReadError.changed }
                     try model.iconLibrary.saveNative(preview, mode: preview.prepared.mode, bundle: item.bundle)
                     completed.insert(item.id)
@@ -91,7 +97,8 @@ struct NativeFillView: View {
                     notice = L("batch.stoppedIconsSaved0", saved)
                     return
                 } catch {
-                    needsPermission = ScreenCaptureAccess.isPermissionDenied(error)
+                    guard !Task.isCancelled else { return }
+                    let needsPermission = captureGuide.report(error)
                     results[item.id] = needsPermission ? L("batch.screenRecordingPermissionRequired") : error.localizedDescription
                     if needsPermission || error is NativeReadError {
                         notice = L("batch.pausedIconsSaved0", saved)

@@ -174,6 +174,7 @@ final class ShelfPanel: NSPanel {
         menu.addItem(withTitle: L("menu.showAllIcons"), action: #selector(showAll), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: L("menu.reauthorizeAccessibility"), action: #selector(repairAccessibility), keyEquivalent: "")
+        menu.addItem(withTitle: L("recording.menu"), action: #selector(showScreenGuide), keyEquivalent: "")
         let languages = menu.addItem(withTitle: L("language.choose"), action: nil, keyEquivalent: "")
         languages.submenu = options(AppLanguage.allCases.map { ($0.title, $0.rawValue) },
                                     selected: model.language.rawValue, action: #selector(chooseLanguage(_:)))
@@ -218,6 +219,10 @@ final class ShelfPanel: NSPanel {
         model.unlockShelf()
         closeShelf(reason: .toggle)
     }
+    @objc private func showScreenGuide() {
+        ScreenCaptureAccess.shared.openSettings()
+    }
+
     @objc private func repairAccessibility() {
         if settings?.attachedSheet != nil {
             showSettings()

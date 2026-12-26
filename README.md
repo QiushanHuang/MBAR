@@ -6,13 +6,13 @@ macOS 27 · Apple silicon · English &amp; Simplified Chinese</p>
 <p align="center">
   <a href="#english"><img src="docs/images/badges/english.svg" alt="English" height="32"></a>
   <a href="#中文"><img src="docs/images/badges/chinese.svg" alt="简体中文" height="32"></a>
-  <a href="https://github.com/QiushanHuang/MBAR/releases/tag/v0.8.5"><img src="docs/images/badges/release.svg" alt="v0.8.5" height="32"></a>
+  <a href="https://github.com/QiushanHuang/MBAR/releases/tag/v0.8.6"><img src="docs/images/badges/release.svg" alt="v0.8.6" height="32"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/QiushanHuang/MBAR/releases/download/v0.8.5/MBAR-0.8.5-macos-arm64.dmg"><img src="docs/images/badges/dmg.svg" alt="Download DMG" height="32"></a>
-  <a href="https://github.com/QiushanHuang/MBAR/releases/download/v0.8.5/MBAR-0.8.5-macos-arm64.zip"><img src="docs/images/badges/zip.svg" alt="ZIP" height="32"></a>
-  <a href="https://github.com/QiushanHuang/MBAR/releases/download/v0.8.5/SHA256SUMS.txt"><img src="docs/images/badges/sha.svg" alt="SHA-256" height="32"></a>
-  <a href="docs/releases/v0.8.5.md#english"><img src="docs/images/badges/new.svg" alt="What’s new" height="32"></a>
+  <a href="https://github.com/QiushanHuang/MBAR/releases/download/v0.8.6/MBAR-0.8.6-macos-arm64.dmg"><img src="docs/images/badges/dmg.svg" alt="Download DMG" height="32"></a>
+  <a href="https://github.com/QiushanHuang/MBAR/releases/download/v0.8.6/MBAR-0.8.6-macos-arm64.zip"><img src="docs/images/badges/zip.svg" alt="ZIP" height="32"></a>
+  <a href="https://github.com/QiushanHuang/MBAR/releases/download/v0.8.6/SHA256SUMS.txt"><img src="docs/images/badges/sha.svg" alt="SHA-256" height="32"></a>
+  <a href="docs/releases/v0.8.6.md#english"><img src="docs/images/badges/new.svg" alt="What’s new" height="32"></a>
   <a href="#quick-start"><img src="docs/images/badges/guide.svg" alt="Quick start" height="32"></a>
 </p>
 
@@ -66,6 +66,17 @@ For a single request, MBAR locates the original across displays, opens the syste
 
 A snapshot stays still. Some apps expose fresh percentages or transfer speeds through Accessibility. Native capture needs Screen Recording access. Closed or continuously hidden items may provide no live pixels. Apps with several menu items share one location and cannot yet have separate mappings. [How native reading works](docs/icon-extraction.md#english)
 
+<details>
+<summary><strong>Allow screen capture with the drag guide</strong></summary>
+
+<p align="center"><img src="docs/images/086-en-screen-access.png" width="382" alt="Screen Recording guide with a draggable MBAR.app card"></p>
+
+If macOS denies a snapshot or batch request, MBAR opens [Screen &amp; System Audio Recording](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac) and shows a floating card. If MBAR is already listed, turn it on. Otherwise drag the card into the list. If the list rejects the drop, click **+** and drag the card into the file chooser. Return to MBAR and retry. Restart MBAR if macOS asks.
+
+Right-click the menu bar arrow → **Screen Recording Guide…** to open the guide at any time. Both the floating guide and the original window offer a draggable card. Background refresh never opens the guide by itself.
+
+</details>
+
 ### Make an icon that tells you something
 
 Open **Menu Bar Apps → Icon… → Icon Studio…**. Try a fan that spins on hover or a coffee cup that fills when sleep prevention is active.
@@ -110,8 +121,8 @@ Choose a strip, grid or list in **Shelf**. In **Appearance**, adjust backgrounds
 Compare the hash for your download with **SHA-256** above. Run the matching command in your download folder.
 
 ```sh
-shasum -a 256 MBAR-0.8.5-macos-arm64.dmg
-shasum -a 256 MBAR-0.8.5-macos-arm64.zip
+shasum -a 256 MBAR-0.8.6-macos-arm64.dmg
+shasum -a 256 MBAR-0.8.6-macos-arm64.zip
 ```
 
 <a id="data"></a>
@@ -138,7 +149,7 @@ Before removing MBAR, restore any system spacing and positions you want to undo,
 ```sh
 git clone https://github.com/QiushanHuang/MBAR.git
 cd MBAR
-git switch --detach v0.8.5
+git switch --detach v0.8.6
 swift test
 swift test -c release
 ./scripts/build-app.sh
@@ -166,16 +177,16 @@ Created by [Qiushan](https://github.com/QiushanHuang) and [contributors](CONTRIB
 <p align="center">
   <a href="#中文"><img src="docs/images/badges/chinese.svg" alt="简体中文" height="32"></a>
   <a href="#english"><img src="docs/images/badges/english.svg" alt="English" height="32"></a>
-  <a href="https://github.com/QiushanHuang/MBAR/releases/tag/v0.8.5"><img src="docs/images/badges/release.svg" alt="v0.8.5" height="32"></a>
+  <a href="https://github.com/QiushanHuang/MBAR/releases/tag/v0.8.6"><img src="docs/images/badges/release.svg" alt="v0.8.6" height="32"></a>
 </p>
 
 **常用图标留在菜单栏，其他工具收进一个箭头。** MBAR 是一款适用于 Apple 芯片 Mac 的 macOS 27 菜单栏管理工具。点箭头展开下拉栏，再点图标就能使用原应用的菜单。收纳图标后，应用仍会继续运行。
 
 <p align="center">
-  <a href="https://github.com/QiushanHuang/MBAR/releases/download/v0.8.5/MBAR-0.8.5-macos-arm64.dmg"><img src="docs/images/badges/dmg-cn.svg" alt="下载 DMG" height="32"></a>
-  <a href="https://github.com/QiushanHuang/MBAR/releases/download/v0.8.5/MBAR-0.8.5-macos-arm64.zip"><img src="docs/images/badges/zip.svg" alt="ZIP" height="32"></a>
-  <a href="https://github.com/QiushanHuang/MBAR/releases/download/v0.8.5/SHA256SUMS.txt"><img src="docs/images/badges/sha.svg" alt="SHA-256" height="32"></a>
-  <a href="docs/releases/v0.8.5.md#中文"><img src="docs/images/badges/new-cn.svg" alt="更新说明" height="32"></a>
+  <a href="https://github.com/QiushanHuang/MBAR/releases/download/v0.8.6/MBAR-0.8.6-macos-arm64.dmg"><img src="docs/images/badges/dmg-cn.svg" alt="下载 DMG" height="32"></a>
+  <a href="https://github.com/QiushanHuang/MBAR/releases/download/v0.8.6/MBAR-0.8.6-macos-arm64.zip"><img src="docs/images/badges/zip.svg" alt="ZIP" height="32"></a>
+  <a href="https://github.com/QiushanHuang/MBAR/releases/download/v0.8.6/SHA256SUMS.txt"><img src="docs/images/badges/sha.svg" alt="SHA-256" height="32"></a>
+  <a href="docs/releases/v0.8.6.md#中文"><img src="docs/images/badges/new-cn.svg" alt="更新说明" height="32"></a>
   <a href="#快速上手"><img src="docs/images/badges/guide-cn.svg" alt="快速上手" height="32"></a>
 </p>
 
@@ -225,6 +236,17 @@ Created by [Qiushan](https://github.com/QiushanHuang) and [contributors](CONTRIB
 
 快照只记录当时的画面。部分应用会通过辅助功能提供百分比或传输速度。读取原生图像需要屏幕录制权限。持续隐藏或已经退出的项目可能没有实时画面。同一应用的多个菜单项共用分类，暂不支持逐项指定图标。[图标来源和读取边界](docs/icon-extraction.md)
 
+<details>
+<summary><strong>如何从浮窗拖入 MBAR 并允许录屏</strong></summary>
+
+<p align="center"><img src="docs/images/086-zh-screen-access.png" width="332" alt="屏幕录制向导，卡片上的 MBAR.app 可直接拖动"></p>
+
+手动读取或批量补全遇到录屏权限拒绝时，MBAR 会打开[录屏与系统录音](https://support.apple.com/zh-cn/guide/mac-help/mchld6aa7d23/mac)并弹出悬浮卡片。已有 MBAR 就打开开关。没有时，把卡片拖进列表。列表不接受拖放时，先点「＋」，再把卡片拖到文件选择窗口。完成后回到 MBAR 重试。若系统要求重启，点「重启 MBAR」。
+
+也可以右键点菜单栏箭头 →「录屏授权向导…」。浮窗和原操作窗口里的卡片都能拖动，后台刷新不会自动弹出向导。
+
+</details>
+
 ### 让一枚图标表达状态
 
 打开「菜单栏应用 → 图标… → 图标工坊…」。可以试试鼠标移入时旋转的风扇，或开启防休眠后变成实心的咖啡杯。
@@ -269,8 +291,8 @@ Created by [Qiushan](https://github.com/QiushanHuang) and [contributors](CONTRIB
 在下载目录运行对应命令，对照上方 **SHA-256** 文件中同名文件的校验值。
 
 ```sh
-shasum -a 256 MBAR-0.8.5-macos-arm64.dmg
-shasum -a 256 MBAR-0.8.5-macos-arm64.zip
+shasum -a 256 MBAR-0.8.6-macos-arm64.dmg
+shasum -a 256 MBAR-0.8.6-macos-arm64.zip
 ```
 
 <details>
@@ -295,7 +317,7 @@ shasum -a 256 MBAR-0.8.5-macos-arm64.zip
 ```sh
 git clone https://github.com/QiushanHuang/MBAR.git
 cd MBAR
-git switch --detach v0.8.5
+git switch --detach v0.8.6
 swift test
 swift test -c release
 ./scripts/build-app.sh

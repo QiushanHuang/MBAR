@@ -6,6 +6,7 @@
 
 MBAR discovers accessibility items, then resolves their artwork separately. On macOS 27, a readable button can still have no pixels of its own while hidden. The shelf uses manual choices, known adapters, ranked local resources and optional native captures. It does not execute other apps’ code or pass off a generic application logo as the menu icon.
 
+- **Recording access.** An actual ScreenCaptureKit denial during a manual request opens System Settings and a draggable guide once. Drag the running MBAR app from the floating panel or the original sheet. You can reopen it with **Screen Recording Guide…** in the menu bar. A negative preflight alone never blocks capture. A cancelled operation, an ordinary error or a passive refresh cannot trigger this guide.
 - **One-time capture.** In **Icon…**, click **Capture Native Icon** or **Reveal and Capture**. MBAR checks capture access before temporarily allowing the selected app. This includes an app set to Always Hide only when you request it individually. If the item is still absent, MBAR looks for a system overflow control and closes only the expansion it initiated. Check the preview before clicking **Use Snapshot**. Batch fill and Live on Open continue to exclude Always Hide.
 - **Refresh.** In Menu Bar Apps, ⌘R requests fresh discovery and a new lookup for automatic matches. Another request during a scan queues a follow-up pass. Ambiguous candidates require a choice. Manually assigned images are preserved.
 - **Visible items.** Native snapshots and live refresh try the active display first, then retry missing items on other displays. Each display needs its own matching process, Accessibility element and rectangle before and after capture. A faded or obstructed crop may fail. A rejected crop from one display cannot overwrite a successful one.
@@ -13,6 +14,12 @@ MBAR discovers accessibility items, then resolves their artwork separately. On m
 - **No live pixels.** Some apps expose a current percentage or transfer rate through Accessibility. Others need a saved icon or a design from [Icon Studio](icon-studio.md#english). A static snapshot alone cannot track app state.
 
 ## 中文
+
+### 0.8.6 的录屏授权向导
+
+手动读取或批量补全被 ScreenCaptureKit 明确拒绝时，MBAR 会打开「系统设置 → 隐私与安全 → 录屏与系统录音」和悬浮向导。拖动卡片即可把正在运行的 MBAR 交给系统设置。列表不接受拖放时，点「＋」后拖进文件选择窗口。授权完成后回到原窗口重试。也可以从右键菜单的「录屏授权向导…」手动打开。
+
+同一窗口连续重试不会重复弹出。仅预检显示未授权、普通错误、取消操作及被动刷新均不会触发自动向导。系统授权由用户确认，向导不会重置录屏记录。
 
 ### 0.8.5 的单项原生快照
 

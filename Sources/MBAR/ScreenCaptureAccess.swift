@@ -42,3 +42,45 @@ import ScreenCaptureKit
         PermissionAssistant.shared.show(.screenCapture)
     }
 }
+
+/// An individual icon sheet or a batch owns a single permission request.
+/// Passive refresh never creates this UI or switches to another application.
+@MainActor final class CaptureGuideSession: ObservableObject {
+    @Published private(set) var required = false
+    private let id = UUID()
+    private let present: (UUID) -> Void
+    private let dismiss: (UUID) -> Void
+
+    convenience init() {
+        self.init(present: { PermissionAssistant.shared.show(.screenCapture, request: $0) },
+                  dismiss: { PermissionAssistant.shared.dismissScreenGuide(for: $0) })
+    }
+
+    init(present: @escaping (UUID) -> Void, dismiss: @escaping (UUID) -> Void) {
+        self.present = present
+        self.dismiss = dismiss
+    }
+
+    @discardableResult func report(_ error: Error) -> Bool {
+        guard !Task.isCancelled, !(error is CancellationError) else { return false }
+        guard ScreenCaptureAccess.isPermissionDenied(error) else {
+            finish()
+            return false
+        }
+        if !required {
+            required = true
+            present(id)
+        }
+        return true
+    }
+
+    func reopen() {
+        if required { present(id) }
+    }
+
+    func finish() {
+        guard required else { return }
+        required = false
+        dismiss(id)
+    }
+}

@@ -31,8 +31,10 @@ final class PermissionAssistantTests: XCTestCase {
         }
         let panel = NSPanel(contentRect: .zero, styleMask: [.titled,.closable,.utilityWindow], backing: .buffered, defer: false)
         defer { panel.orderOut(nil) }
-        for state: Bool? in [nil, true, false] {
-            let guide = PermissionGuide(pane: .accessibility, target: target, resetSucceeded: state, opened: true, check: { false })
+        let cases: [(PermissionPane, Bool?)] = [(.accessibility, nil), (.accessibility, true),
+                                               (.accessibility, false), (.screenCapture, nil)]
+        for (pane, state) in cases {
+            let guide = PermissionGuide(pane: pane, target: target, resetSucceeded: state, opened: true, check: { false })
             let host = NSHostingView(rootView: guide)
             panel.contentView = host
             panel.setContentSize(host.fittingSize)

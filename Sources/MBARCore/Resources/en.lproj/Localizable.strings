@@ -132,7 +132,7 @@
 "batch.pausedIconsSaved0" = "Paused. Icons saved: %1$@.";
 "batch.saved0Of1Icons" = "Saved %1$@ of %2$@ icons.";
 "batch.screenRecordingPermissionRequired" = "Screen Recording permission required";
-"batch.screenRecordingSettings" = "Screen Recording Settings";
+"batch.screenRecordingSettings" = "Screen Recording Guide…";
 "batch.stopCapture" = "Stop Capture";
 "batch.stoppedIconsSaved0" = "Stopped. Icons saved: %1$@.";
 "canvas.accentColor" = "Accent color";
@@ -250,7 +250,7 @@
 "icon.aboutNativeCapture" = "About native capture";
 "icon.aboutThePreviews" = "About the previews";
 "icon.allowMBARToCaptureMenuBar" = "Allow MBAR to capture menu bar icons";
-"icon.allowScreenRecordingInSystemSettings" = "Allow Screen Recording in System Settings, then try again. If already allowed, restart MBAR.";
+"icon.allowScreenRecordingInSystemSettings" = "Enable MBAR in Screen & System Audio Recording, then retry. Restart MBAR if macOS asks.";
 "icon.appVersionAtSelection01" = "App version at selection: %1$@ (%2$@)";
 "icon.automaticMatchingUsesTheNameAnd" = "Automatic matching uses the name and appearance of a resource. The native icon may look different.";
 "icon.availableIcons" = "Available icons";
@@ -592,6 +592,11 @@
 "recipe.useA2424CanvasStart" = "Use a 24 × 24 canvas. Start each path with stroke M or fill M and separate commands and coordinates with spaces.";
 "recipe.useRGBOrRRGGBBForColors" = "Use #RGB or #RRGGBB for colors.";
 "recipe.useSourceToReferenceTheIcon" = "Use source to reference the icon saved in MBAR. The image file is not needed.";
+"recording.dragToList" = "Drag to Screen & System Audio Recording";
+"recording.guideTitle" = "Allow MBAR to read menu bar icons";
+"recording.instructions" = "If MBAR is listed, turn it on. If the list won’t accept a drop, click + and drag this card into the file chooser. Then return to MBAR and retry.";
+"recording.menu" = "Screen Recording Guide…";
+"recording.showGuide" = "Show Drag Guide…";
 "resources.aResourcePathGoesOutsideThe" = "A resource path goes outside the app folder";
 "resources.candidateLimitReachedMenuBarIcons" = "Candidate limit reached. Menu bar icons were prioritized";
 "resources.couldNotFullyReadTheAsset" = "Could not fully read the asset catalog (Assets.car)";

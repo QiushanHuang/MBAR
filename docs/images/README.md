@@ -33,3 +33,7 @@ Run `./scripts/render-shelf-tour.sh en` and `./scripts/render-shelf-tour.sh zh` 
 The `084-en-` and `084-zh-` screenshots show the same settings, icon library, drawing canvas, template and spacing editor in isolated macOS windows. The coffee cup, star and other icons are examples. The spacing editor shows the default preview before any system changes.
 
 All navigation badges in `badges/` are local, static SVGs with text alternatives in the README. They require no badge service or network requests to a third-party renderer.
+
+## 0.8.6 screen access
+
+The two `086-*-screen-access.png` images show the English and Simplified Chinese recording guides after an isolated simulated denial. They contain only the MBAR panel and its app icon. No privacy settings, installed app list or third-party menu artwork is shown.
