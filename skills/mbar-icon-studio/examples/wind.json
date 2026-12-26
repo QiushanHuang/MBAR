@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "weight": "regular",
+  "off": "fanblades",
+  "on": "fanblades.fill",
+  "state": "hover",
+  "motion": "spin",
+  "trigger": "hover",
+  "seconds": 1.8
+}

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.3](docs/releases/v0.8.3.md#english) — 2026-12-26
+
+Build 32 combines Icon Studio with the permission assistant and settings refinements from local builds 30 and 31.
+
+- Design per-app icon pairs with original vectors, saved images or system symbols. Preview light and dark backgrounds, fill changes and motion. Choose hover, press, a local toggle or the dedicated KeepingYouAwake adapter.
+- Generate recipes with an available on-device Apple model, match local keywords or import an assistant's JSON. Added a reusable Skill, five examples and an optional read-only stdio MCP server.
+- Drag the running app into System Settings from a floating guide. A separate confirmation resets only MBAR's Accessibility entry for the current user.
+- Removed stale toolbar focus after mouse navigation and corrected uneven outlines on layout cards.
+
+[Icon Studio guide](docs/icon-studio.md#english) · [Release notes](docs/releases/v0.8.3.md)
+
 ## [0.8.1](docs/releases/v0.8.1.md#english) — 2026-12-26
 
 Build 29 · First public release since [0.7.7](docs/releases/v0.7.7.md). Includes the changes in the two development builds below.
@@ -112,6 +123,17 @@ artwork, limited adapters and physical-display compatibility limits are document
 in the README. Local prototype versions before 0.4.0 were not GitHub releases.
 
 ## 中文
+
+### [0.8.3](docs/releases/v0.8.3.md#中文) — 2026-12-26
+
+构建 32 新增图标工坊，并合入本地构建 30、31 的授权向导和界面修复。
+
+- 原图、系统符号和自绘矢量可按应用组合成双状态图标。支持深浅预览、悬停、按下、本地切换及 KeepingYouAwake 防休眠适配。
+- 支持可用的 Apple 设备端模型、内置关键词匹配和外部 AI 方案导入。附带 Skill、五套示例和可选的本地只读 MCP 服务。
+- 授权向导提供正在运行的应用图标，可直接拖入系统设置。重新授权需确认，只重置当前用户的 MBAR 辅助功能记录。
+- 修复鼠标切页后残留的工具栏焦点框和排列卡片描边不均。
+
+[图标工坊指南](docs/icon-studio.md#中文) · [更新说明](docs/releases/v0.8.3.md)
 
 ### [0.8.1](docs/releases/v0.8.1.md#中文) — 2026-12-26
 

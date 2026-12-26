@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "weight": "regular",
+  "off": "moon",
+  "on": "moon.stars.fill",
+  "state": "press",
+  "motion": "swing",
+  "trigger": "active",
+  "seconds": 0.9
+}

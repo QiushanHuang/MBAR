@@ -10,6 +10,8 @@ struct IconSettingsView: View {
     var readWithReveal: (() async throws -> NativeIconPreview)?
     var shelfAppearance: ShelfAppearance?
     var globalScale: Double = 1
+    var workshopModel: AppModel?
+    @State private var workshopOpen = false
     var itemStyle: Binding<ShelfItemStyle>?
     @State private var editingStyle = false
     @State private var readTask: Task<Void, Never>?
@@ -37,6 +39,16 @@ struct IconSettingsView: View {
             HStack(spacing: 8) {
                 Text("\(name) 的图标").font(.title2.bold()).lineLimit(1)
                 Spacer()
+                if let workshopModel {
+                    Button { workshopOpen = true } label: {
+                        Label(workshopModel.iconRecipes[bundle] == nil ? "图标工坊…" : "编辑工坊方案…", systemImage: "wand.and.stars")
+                    }
+                    .help(hasDraft ? "先保存或取消当前图标选择" : "设计开关状态、动效，或用 AI 创作图标")
+                    .disabled(working || hasDraft || entry.state == .multiple)
+                    .sheet(isPresented: $workshopOpen) {
+                        IconWorkshop(model: workshopModel, bundle: bundle, name: name)
+                    }
+                }
                 Button("关闭", action: requestDismiss).keyboardShortcut(.cancelAction).disabled(working)
             }
 
@@ -85,6 +97,10 @@ struct IconSettingsView: View {
                 }
             }
 
+            if workshopModel?.iconRecipes[bundle] != nil {
+                Label("下拉栏已使用工坊方案。更换来源只影响引用原图的图形。", systemImage: "wand.and.stars")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             HStack {
                 Text("候选图标").font(.headline)
                 Spacer()
@@ -116,33 +132,7 @@ struct IconSettingsView: View {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
                         ForEach(entry.candidates) { candidate in
-                            Button {
-                                selected = candidate; imported = nil; native = nil; mode = candidate.suggestedMode; message = nil
-                            } label: {
-                                VStack(spacing: 8) {
-                                    if let image = IconLibrary.image(candidate.image.png, mode: candidate.suggestedMode, pointSize: candidate.image.resourcePointSize) {
-                                        Image(nsImage: image).resizable().scaledToFit().frame(width: 36, height: 28)
-                                    }
-                                    Text(URL(fileURLWithPath: candidate.evidence.path).lastPathComponent)
-                                        .font(.caption).lineLimit(2).frame(height: 30)
-                                }.frame(maxWidth: .infinity, minHeight: 84).padding(10)
-                                    .background(selected?.id == candidate.id ? Color.teal.opacity(0.13) : Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8))
-                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected?.id == candidate.id ? Color.teal : .clear, lineWidth: 1.5))
-                                    .overlay(alignment: .topTrailing) {
-                                        HStack(spacing: 4) {
-                                            if candidate.evidence.ambiguousVariant {
-                                                Image(systemName: "exclamationmark.circle").foregroundStyle(.secondary)
-                                            }
-                                            if selected?.id == candidate.id {
-                                                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.mbarAccent)
-                                            }
-                                        }.padding(7)
-                                    }
-                            }.buttonStyle(.plain)
-                                .help(candidate.locator.label + (candidate.evidence.ambiguousVariant ? " · 状态或主题变体，请确认" : ""))
-                                .accessibilityLabel("选择图标 \(candidate.evidence.path)\(candidate.evidence.ambiguousVariant ? "，状态或主题变体，请确认" : "")")
-                                .accessibilityValue(selected?.id == candidate.id ? "已选择" : "未选择")
-                                .disabled(working)
+                            candidateButton(candidate)
                         }
                     }.padding(2)
                 }.frame(height: needsCaptureAuthorization ? 110 : 180)
@@ -236,6 +226,37 @@ struct IconSettingsView: View {
     private func requestDismiss() {
         if hasDraft { confirmsDismiss = true } else { dismiss() }
     }
+    private func candidateButton(_ candidate: IconCandidate) -> some View {
+        let chosen = selected?.id == candidate.id
+        return Button {
+            selected = candidate; imported = nil; native = nil; mode = candidate.suggestedMode; message = nil
+        } label: {
+            VStack(spacing: 8) {
+                if let image = IconLibrary.image(candidate.image.png, mode: candidate.suggestedMode, pointSize: candidate.image.resourcePointSize) {
+                    Image(nsImage: image).resizable().scaledToFit().frame(width: 36, height: 28)
+                }
+                Text(URL(fileURLWithPath: candidate.evidence.path).lastPathComponent)
+                    .font(.caption).lineLimit(2).frame(height: 30)
+            }.frame(maxWidth: .infinity, minHeight: 84).padding(10)
+                .background(chosen ? Color.teal.opacity(0.13) : Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(chosen ? Color.teal : .clear, lineWidth: 1.5))
+                .overlay(alignment: .topTrailing) {
+                    HStack(spacing: 4) {
+                        if candidate.evidence.ambiguousVariant {
+                            Image(systemName: "exclamationmark.circle").foregroundStyle(.secondary)
+                        }
+                        if chosen {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.mbarAccent)
+                        }
+                    }.padding(7)
+                }
+        }.buttonStyle(.plain)
+            .help(candidate.locator.label + (candidate.evidence.ambiguousVariant ? " · 状态或主题变体，请确认" : ""))
+            .accessibilityLabel("选择图标 \(candidate.evidence.path)\(candidate.evidence.ambiguousVariant ? "，状态或主题变体，请确认" : "")")
+            .accessibilityValue(chosen ? "已选择" : "未选择")
+            .disabled(working)
+    }
+
     private var emptyCandidateMessage: String {
         if entry.scanning { return "正在寻找图标…" }
         if entry.state == .multiple { return "同一应用的多个菜单图标暂不支持单独适配。" }

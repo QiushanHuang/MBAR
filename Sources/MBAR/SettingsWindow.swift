@@ -55,6 +55,29 @@ enum SettingsPane: String, CaseIterable {
         }
     }
 
+    override func makeKeyAndOrderFront(_ sender: Any?) {
+        let opening = !isVisible
+        super.makeKeyAndOrderFront(sender)
+        // The pane selection already identifies the current page. Leave the
+        // key loop intact, but wait for Tab before highlighting a control.
+        if opening && attachedSheet == nil { makeFirstResponder(nil) }
+    }
+
+    private func releaseToolbarFocus() {
+        // Toolbar controls sit in the window frame, outside the hosting view.
+        // Don't disturb a field editor or keyboard focus inside the page.
+        guard attachedSheet == nil, let contentView, let view = firstResponder as? NSView,
+              view.window === self, !(view is NSTextView), !view.isDescendant(of: contentView) else { return }
+        makeFirstResponder(nil)
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown || event.type == .rightMouseDown {
+            releaseToolbarFocus()
+        }
+        super.sendEvent(event)
+    }
+
     func hideForShelf() {
         guard attachedSheet == nil else { return }
         orderOut(nil)
@@ -93,6 +116,7 @@ enum SettingsPane: String, CaseIterable {
     }
     @objc private func selectPane(_ item: NSToolbarItem) {
         if let page = SettingsPane.allCases.first(where: { $0.identifier == item.itemIdentifier }) {
+            if NSApp.currentEvent?.type != .keyDown { releaseToolbarFocus() }
             model.settingsPane = page
         }
     }
@@ -100,6 +124,7 @@ enum SettingsPane: String, CaseIterable {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if attachedSheet == nil, event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command,
            let digit = Int(event.charactersIgnoringModifiers ?? ""), (1...SettingsPane.allCases.count).contains(digit) {
+            releaseToolbarFocus()
             model.settingsPane = SettingsPane.allCases[digit - 1]
             return true
         }

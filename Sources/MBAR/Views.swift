@@ -68,11 +68,15 @@ struct ShelfView: View {
     @ObservedObject var model: AppModel
     let width: CGFloat
     var height: CGFloat = ShelfMetrics.height
+    @State private var hoveredItem: String?
+    @State private var pressedItem: String?
+    @State private var awakeReading: (pid: pid_t, active: Bool?)?
     @StateObject private var focus = ShelfFocusCoordinator()
 
     var body: some View {
         let items = model.collected
         let tallest = model.shelfMaxGlyphHeight
+        let awake = items.first { $0.bundle == IconRecipe.awakeBundle && model.iconRecipes[$0.bundle]?.state == .keepAwake }
         Group {
             if model.shelfStyle == .strip {
                 let itemHeight = ShelfMetrics.stripItemHeight(scale: model.shelfIconScale, tallestGlyphHeight: tallest)
@@ -158,6 +162,16 @@ struct ShelfView: View {
         }
         .frame(width: width, height: height)
         .shelfInkSurface(model.shelfAppearance)
+        .task(id: awake?.pid) {
+            awakeReading = nil
+            guard let awake else { return }
+            while !Task.isCancelled && model.shelfVisible?() == true {
+                let value = await KeepingAwakeStatus.read(awake)
+                guard !Task.isCancelled else { return }
+                if awakeReading?.pid != awake.pid || awakeReading?.active != value { awakeReading = (awake.pid, value) }
+                do { try await Task.sleep(for: .seconds(1.5), tolerance: .milliseconds(250)) } catch { return }
+            }
+        }
     }
 
     private var toolsOnLeft: Bool { model.shelfToolsSide == .left }
@@ -184,12 +198,27 @@ struct ShelfView: View {
 
     private func itemControl(_ item: MenuItem, index: Int, columns: Int) -> some View {
         let image = model.shelfImage(for: item)
-        let help = image == nil ? "选择此项目的图标" : model.shelfIconDescription(for: item)
-        let itemName = model.shelfItemLabel(for: item)
+        let recipe = model.iconRecipes[item.bundle]
+        let canOpen = image != nil || recipe?.usesSource == false
+        let hovered = hoveredItem == item.id
+        let on = recipe?.isOn(hover: hovered, pressed: pressedItem == item.id, toggled: model.isLocallyOn(item),
+                              awake: awakeReading?.pid == item.pid ? awakeReading?.active : nil)
+        let state = recipe?.state == .keepAwake
+            ? (on.map { $0 ? "防休眠已启动" : "防休眠已关闭" } ?? "防休眠状态未知")
+            : recipe?.state == .toggle ? (on == true ? "本地标记已开" : "本地标记已关") : ""
+        let help = !canOpen ? "选择此项目的图标" : recipe == nil ? model.shelfIconDescription(for: item) : "图标工坊"
+        let itemName = model.shelfItemLabel(for: item) + (state.isEmpty ? "" : " · " + state)
         let glyphSize = model.shelfGlyphSize(for: item)
-        let icon = ShelfItemGlyph(image: image, appearance: model.shelfAppearance, style: model.itemStyle(item.bundle),
-                                  preserveOriginal: model.iconLibrary.hasOverride(item.bundle))
-            .frame(maxWidth: glyphSize.width, maxHeight: glyphSize.height)
+        let icon = Group {
+            if let recipe, canOpen {
+                WorkshopGlyph(recipe: recipe, active: on, hovered: hovered, source: image,
+                              appearance: model.shelfAppearance, style: model.itemStyle(item.bundle),
+                              preserveOriginal: model.iconLibrary.hasOverride(item.bundle))
+            } else {
+                ShelfItemGlyph(image: image, appearance: model.shelfAppearance, style: model.itemStyle(item.bundle),
+                               preserveOriginal: model.iconLibrary.hasOverride(item.bundle))
+            }
+        }.frame(maxWidth: glyphSize.width, maxHeight: glyphSize.height)
         let leadingTools = model.shelfStyle == .strip && toolsOnLeft ? toolCount : 0
         return ZStack {
             Group {
@@ -211,7 +240,7 @@ struct ShelfView: View {
                         Text(item.name).font(.body).lineLimit(1)
                             .shelfInk(clearGlass: clearGlass, treatment: model.shelfAppearance.iconTreatment)
                         Spacer(minLength: 2)
-                        Image(systemName: image == nil ? "slider.horizontal.3" : "chevron.forward")
+                        Image(systemName: !canOpen ? "slider.horizontal.3" : "chevron.forward")
                             .font(.caption2.weight(.semibold))
                             .shelfInk(clearGlass: clearGlass, treatment: model.shelfAppearance.iconTreatment, secondary: true)
                     }
@@ -225,12 +254,19 @@ struct ShelfView: View {
             ShelfTarget(label: itemName, help: help, enabled: true,
                         focus: focus, order: index + leadingTools, row: index / columns,
                         column: index % columns + leadingTools,
-                        allowsRightClick: image != nil) { right in
-                if image == nil { model.configureIcon(item.bundle) }
+                        allowsRightClick: canOpen, press: recipe?.state == .press ? { down in
+                            pressedItem = down ? item.id : nil
+                        } : nil) { right in
+                if !canOpen { model.configureIcon(item.bundle) }
                 else { model.openItem(item, right: right) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onHover { inside in
+            guard recipe != nil else { return }
+            if inside { hoveredItem = item.id }
+            else if hoveredItem == item.id { hoveredItem = nil }
+        }
     }
 
     @ViewBuilder private func tools(itemCount: Int, columns: Int) -> some View {
@@ -344,6 +380,7 @@ private struct ShelfTarget: NSViewRepresentable {
     let row: Int
     let column: Int
     let allowsRightClick: Bool
+    var press: ((Bool) -> Void)? = nil
     let action: (Bool) -> Void
 
     func makeNSView(context: Context) -> ShelfButton {
@@ -367,6 +404,7 @@ private struct ShelfTarget: NSViewRepresentable {
             button.setAccessibilityHelp(help)
         }
         button.callback = action
+        button.pressing = press
         button.allowsRightClick = allowsRightClick
         button.focusCoordinator = focus
         focus.register(button, order: order, row: row, column: column)
@@ -376,6 +414,7 @@ private struct ShelfTarget: NSViewRepresentable {
 
 final class ShelfButton: NSButton {
     var callback: ((Bool) -> Void)?
+    var pressing: ((Bool) -> Void)?
     weak var focusCoordinator: ShelfFocusCoordinator?
     var allowsRightClick = true
     private var hoverArea: NSTrackingArea?
@@ -388,7 +427,12 @@ final class ShelfButton: NSButton {
     override func mouseDown(with event: NSEvent) {
         if event.modifierFlags.contains(.control), allowsRightClick {
             if isEnabled { callback?(true) }
-        } else { super.mouseDown(with: event) }
+        } else {
+            let notify = pressing
+            notify?(true)
+            defer { notify?(false) }
+            super.mouseDown(with: event)
+        }
     }
     override func rightMouseDown(with event: NSEvent) { if isEnabled && allowsRightClick { callback?(true) } }
 

@@ -9,12 +9,13 @@ struct ShelfItemGlyph: View {
     let appearance: ShelfAppearance
     let style: ShelfItemStyle
     let preserveOriginal: Bool
+    var motion = WorkshopMotion()
 
     var body: some View {
         let resolved = style.resolving(appearance)
         ShelfGlyph(image: image, onClearGlass: resolved.material.usesGlassForeground,
                    treatment: resolved.iconTreatment, preservesOriginalInk: preserveOriginal,
-                   forceOriginal: style.mode == .original)
+                   forceOriginal: style.mode == .original, motion: motion)
             .environment(\.shelfPalette, resolved)
     }
 }
@@ -29,17 +30,19 @@ struct ShelfGlyph: View {
     private let selected: Bool
     private let preservesOriginalInk: Bool
     private let forceOriginal: Bool
+    private var motion = WorkshopMotion()
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.shelfPalette) private var palette
 
     init(image: NSImage?, onClearGlass: Bool, treatment: ShelfIconTreatment = .automatic,
-         preservesOriginalInk: Bool = false, forceOriginal: Bool = false) {
+         preservesOriginalInk: Bool = false, forceOriginal: Bool = false, motion: WorkshopMotion = .init()) {
         self.image = image
         self.onClearGlass = onClearGlass
         self.treatment = treatment
         self.preservesOriginalInk = preservesOriginalInk
         self.forceOriginal = forceOriginal
+        self.motion = motion
         symbol = "circle.dotted"
         selected = false
     }
@@ -66,6 +69,7 @@ struct ShelfGlyph: View {
         let source = artwork.map(Image.init(nsImage:)) ?? Image(systemName: symbol)
         let glyph = source.renderingMode(template ? .template : .original)
             .resizable().interpolation(.high).scaledToFit()
+            .workshopMotion(motion)
         if template {
             glyph.symbolRenderingMode(.monochrome)
                 .shelfInk(clearGlass: onClearGlass, treatment: treatment, selected: selected, glyph: true)

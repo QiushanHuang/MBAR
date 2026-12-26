@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "weight": "regular",
+  "off": "draw:stroke M 3 9 L 17 9 L 17 13 Q 17 18 12 18 L 8 18 Q 3 18 3 13 Z | stroke M 17 10 L 19 10 C 23 10 23 15 17 15 | stroke M 4 21 L 18 21",
+  "on": "draw:fill M 2 8 L 18 8 L 18 13 Q 18 19 12 19 L 8 19 Q 2 19 2 13 Z | stroke M 17 10 L 19 10 C 23 10 23 15 17 15 | stroke M 4 21 L 18 21 M 7 5 L 7 3 M 13 5 L 13 3",
+  "state": "keepAwake",
+  "motion": "bob",
+  "trigger": "hover",
+  "seconds": 1.4
+}

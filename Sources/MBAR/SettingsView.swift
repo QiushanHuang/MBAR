@@ -51,7 +51,7 @@ struct SettingsView: View {
                     dismiss: { model.iconSettingsBundle = nil },
                     readWithReveal: model.shouldRevealForCapture(bundle)
                         ? { try await model.readNativePreview(bundle) } : nil,
-                    shelfAppearance: model.shelfAppearance, globalScale: model.shelfIconScale,
+                    shelfAppearance: model.shelfAppearance, globalScale: model.shelfIconScale, workshopModel: model,
                     itemStyle: Binding(get: { model.itemStyle(bundle) }, set: { model.setItemStyle($0, for: bundle) }))
             }
         }
@@ -216,7 +216,13 @@ private struct AppListSettings: View {
                 Text("允许辅助功能后管理菜单栏应用").font(.headline)
                 Button("打开辅助功能设置", action: model.requestAccessibility)
                     .buttonStyle(.borderedProminent).tint(Color.mbarAccent)
-                Button("重新检查", action: model.refreshContents)
+                HStack(spacing: 14) {
+                    Button("重新检查", action: model.refreshContents)
+                    if PermissionTarget.current != nil {
+                        Button("重新授权辅助功能…", action: model.repairAccessibility)
+                            .help("更新后仍显示旧授权？确认后只重置 MBAR 的辅助功能记录。")
+                    }
+                }
             } else {
                 Image(systemName: "menubar.rectangle").font(.title2).foregroundStyle(.secondary)
                 Text("没有可读取的菜单栏应用").foregroundStyle(.secondary)
@@ -228,7 +234,8 @@ private struct AppListSettings: View {
     private func appRow(_ item: MenuItem, count: Int) -> some View {
         let category = model.policy.category(item.bundle)
         let entry = model.iconLibrary.entry(item.bundle)
-        let needsIcon = [.needsSelection, .missing, .stale, .failed].contains(entry.state) && category == .automatic
+        let hasRecipe = model.iconRecipes[item.bundle] != nil
+        let needsIcon = !hasRecipe && [.needsSelection, .missing, .stale, .failed].contains(entry.state) && category == .automatic
         return HStack(spacing: 10) {
             Image(nsImage: model.settingsIcon(for: item)).resizable().scaledToFit().frame(width: 28, height: 28)
                 .accessibilityHidden(true)
@@ -249,7 +256,9 @@ private struct AppListSettings: View {
             }
             Button { model.iconSettingsBundle = item.bundle } label: {
                 HStack(spacing: 5) {
-                    if !model.itemStyle(item.bundle).isInherited {
+                    if hasRecipe {
+                        Image(systemName: "wand.and.stars").foregroundStyle(Color.mbarAccent)
+                    } else if !model.itemStyle(item.bundle).isInherited {
                         Image(systemName: "paintpalette.fill").foregroundStyle(Color.mbarAccent)
                     } else if let image = entry.image {
                         Image(nsImage: image).resizable().scaledToFit().frame(width: 17, height: 16)

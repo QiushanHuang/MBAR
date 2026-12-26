@@ -72,6 +72,34 @@ final class SettingsWindowTests: XCTestCase {
         }
     }
 
+    @MainActor func testOpeningAndSwitchingWithPointerDoesNotLeaveStaleToolbarFocus() async throws {
+        try await withWindow { model, window in
+            window.setFrameOrigin(.init(x: -4000, y: -4000))
+            window.makeKeyAndOrderFront(nil)
+            try await Task.sleep(for: .milliseconds(100))
+            XCTAssertTrue(window.firstResponder === window)
+            window.selectNextKeyView(nil)
+            XCTAssertTrue(window.firstResponder is NSView, "Tab should still enter the key loop")
+            let content = try XCTUnwrap(window.contentView)
+            for _ in 0..<40 {
+                window.selectPreviousKeyView(nil)
+                if let view = window.firstResponder as? NSView, !view.isDescendant(of: content) { break }
+            }
+            let focus = try XCTUnwrap(window.firstResponder as? NSView)
+            XCTAssertFalse(focus.isDescendant(of: content))
+            let next = try XCTUnwrap(window.toolbar?.items[1])
+            XCTAssertTrue(NSApp.sendAction(next.action!, to: next.target, from: next))
+            XCTAssertEqual(model.settingsPane, .shelf)
+            XCTAssertFalse(window.firstResponder === focus)
+            window.hideForShelf()
+            window.attachSettings()
+            window.makeKeyAndOrderFront(nil)
+            try await Task.sleep(for: .milliseconds(100))
+            XCTAssertTrue(window.firstResponder === window)
+            XCTAssertEqual(window.toolbar?.selectedItemIdentifier, SettingsPane.shelf.identifier)
+        }
+    }
+
     @MainActor func testSearchAndVisibilityFilterComposeWithoutChangingAssignments() async throws {
         try await withWindow { model, _ in
             let original = model.policy

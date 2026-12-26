@@ -157,7 +157,8 @@ struct ShelfLiveImage: Equatable {
                 // category, app, icon or visibility change instead of a timer.
                 publish([:], current: items, model: model)
                 if !model.shelfLivePermissionDenied && model.shelfLiveNotice != nil { model.shelfLiveNotice = nil }
-                let changes = Publishers.Merge4(
+                let changes = Publishers.Merge5(
+                    model.$iconRecipes.dropFirst().map { _ in () },
                     model.$items.dropFirst().map { _ in () },
                     model.$policy.dropFirst().map { _ in () },
                     model.$phase.dropFirst().map { _ in () },

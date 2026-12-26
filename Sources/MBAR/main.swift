@@ -4,6 +4,11 @@ import MBARBridge
 import MBARCore
 import Darwin
 
+if CommandLine.arguments.dropFirst().first == "--icon-mcp" {
+    MainActor.assumeIsolated { IconStudioServer.run() }
+    exit(0)
+}
+
 if let request = AppRelaunchRequest(arguments: CommandLine.arguments) {
     let deadline = ProcessInfo.processInfo.systemUptime + 6
     func parentIsAlive() -> Bool { kill(request.parentPID, 0) == 0 || errno == EPERM }

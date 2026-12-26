@@ -76,7 +76,7 @@ final class ShelfPanel: NSPanel {
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.model.suspendForSystemChange(); self?.closeShelf(reason: .recovery) }
         })
-        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.model.checkPermissions() } })
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.model.recheckOnActivation() } })
         model.suspendForSystemChange() // Login/startup can race MenuBarAgent's initial display surfaces too.
         showSettings()
         model.refresh { [weak self] in
@@ -163,6 +163,7 @@ final class ShelfPanel: NSPanel {
         menu.addItem(.separator())
         menu.addItem(withTitle: "显示全部图标", action: #selector(showAll), keyEquivalent: "")
         menu.addItem(.separator())
+        menu.addItem(withTitle: "重新授权辅助功能…", action: #selector(repairAccessibility), keyEquivalent: "")
         menu.addItem(withTitle: "设置…", action: #selector(showSettings), keyEquivalent: ",")
         menu.addItem(withTitle: "退出 MBAR", action: #selector(quit), keyEquivalent: "q")
         for item in menu.items { item.target = self }
@@ -196,6 +197,13 @@ final class ShelfPanel: NSPanel {
     @objc private func unlockAndClose() {
         model.unlockShelf()
         closeShelf(reason: .toggle)
+    }
+    @objc private func repairAccessibility() {
+        if settings?.attachedSheet != nil {
+            showSettings()
+            return
+        }
+        model.repairAccessibility()
     }
     @objc func quit() { NSApp.terminate(nil) }
     @objc private func editAppearance() {

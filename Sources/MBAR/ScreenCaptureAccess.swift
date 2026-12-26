@@ -39,6 +39,6 @@ import ScreenCaptureKit
         return false
     }
     func openSettings() {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+        PermissionAssistant.shared.show(.screenCapture)
     }
 }

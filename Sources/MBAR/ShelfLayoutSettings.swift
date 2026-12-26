@@ -136,11 +136,12 @@ private struct StyleChoice: View {
             }
             .padding(.vertical, 9)
             .frame(maxWidth: .infinity)
-            .background(selected ? Color.teal.opacity(0.09) : Color(nsColor: .controlBackgroundColor).opacity(0.62),
-                        in: RoundedRectangle(cornerRadius: 11))
-            .overlay {
-                RoundedRectangle(cornerRadius: 11)
-                    .strokeBorder(selected ? Color.mbarAccent : Color.primary.opacity(0.08), lineWidth: selected ? 1.5 : 1)
+            .background {
+                // Keep the fill and the inset stroke on the same contour.
+                // One point is pixel-aligned on both 1x and 2x displays.
+                RoundedRectangle(cornerRadius: 11, style: .circular)
+                    .fill(selected ? Color.mbarAccent.opacity(0.09) : Color(nsColor: .controlBackgroundColor).opacity(0.62))
+                    .strokeBorder(selected ? Color.mbarAccent : Color.primary.opacity(0.08), lineWidth: 1)
             }
             .overlay(alignment: .topTrailing) {
                 if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.mbarAccent).padding(7) }

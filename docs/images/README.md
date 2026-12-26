@@ -17,3 +17,11 @@ Regenerate the documentation image:
 swift scripts/make-icon.swift .build/brand.iconset
 cp .build/brand.iconset/icon_512x512@2x.png docs/images/mbar-icon.png
 ```
+
+## Shelf tour
+
+The animated README strip is an illustration of four presets, with original vector icons, a left-to-right palette change and a brief lift as each icon changes. The app does not cycle through presets by itself. The first frame also serves as the reduced-motion fallback.
+
+Run `./scripts/render-shelf-tour.sh` from the repository root with Xcode and ImageMagick 7 available. The Swift renderer reads MBARCore's preset definitions. The encoder shares a palette across each transition and exports a seamless 256-frame GIF at 25 frames per second.
+
+The Icon Studio, permissions and layout screenshots use isolated windows with sample data. The coffee cup comparison comes from the bundled awake-cup recipe rendered by the local MCP preview tool.

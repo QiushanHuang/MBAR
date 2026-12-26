@@ -98,6 +98,7 @@ private struct PreviewScene: View {
 private struct ShelfMaterialSample: NSViewRepresentable {
     private struct Artwork: Equatable {
         let image: NSImage?
+        let recipe: IconRecipe?
         let symbol: String
         let preserveOriginal: Bool
         let style: ShelfItemStyle
@@ -115,20 +116,23 @@ private struct ShelfMaterialSample: NSViewRepresentable {
         var drawings = [Artwork]()
         let reserve = 2 * ShelfMetrics.stripInset + (showsLock ? 68 : 38)
         var remaining = max(24, available - reserve)
-        func add(_ image: NSImage?, symbol: String = "", preserve: Bool = false, style: ShelfItemStyle = .init()) {
-            let ideal = ShelfMetrics.glyphSize(image?.size, scale: style.scale ?? scale)
+        func add(_ image: NSImage?, symbol: String = "", preserve: Bool = false, style: ShelfItemStyle = .init(), recipe: IconRecipe? = nil) {
+            let useSourceSize = recipe == nil || (recipe?.off == "source" && recipe?.on == "source")
+            let ideal = ShelfMetrics.glyphSize(useSourceSize ? image?.size : nil, scale: style.scale ?? scale)
             let factor = min(1, 36 / ideal.height, (available - reserve - 4) / ideal.width)
             guard factor > 0 else { return }
             let glyph = CGSize(width: ideal.width * factor, height: ideal.height * factor)
             let width = max(24, ceil(glyph.width) + 4)
             guard remaining >= width else { return }
-            drawings.append(.init(image: image, symbol: symbol, preserveOriginal: preserve, style: style, glyph: glyph, width: width))
+            drawings.append(.init(image: image, recipe: recipe, symbol: symbol, preserveOriginal: preserve, style: style, glyph: glyph, width: width))
             remaining -= width + spacing.points
         }
         for item in model.collected {
             guard drawings.count < 8, remaining >= 24 else { break }
-            if let image = model.appearancePreviewImage(for: item) {
-                add(image, preserve: model.iconLibrary.hasOverride(item.bundle), style: model.itemStyle(item.bundle))
+            let recipe = model.iconRecipes[item.bundle]
+            let image = model.appearancePreviewImage(for: item)
+            if image != nil || recipe?.usesSource == false {
+                add(image, preserve: model.iconLibrary.hasOverride(item.bundle), style: model.itemStyle(item.bundle), recipe: recipe)
             }
         }
         if drawings.isEmpty {
@@ -171,7 +175,10 @@ private struct ShelfMaterialSample: NSViewRepresentable {
                     ForEach(artwork.indices, id: \.self) { index in
                         let entry = artwork[index]
                         Group {
-                            if let image = entry.image {
+                            if let recipe = entry.recipe {
+                                WorkshopGlyph(recipe: recipe, active: false, hovered: false, source: entry.image,
+                                              appearance: appearance, style: entry.style, preserveOriginal: entry.preserveOriginal)
+                            } else if let image = entry.image {
                                 ShelfItemGlyph(image: image, appearance: appearance, style: entry.style,
                                                preserveOriginal: entry.preserveOriginal)
                             } else {

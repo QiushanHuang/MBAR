@@ -12,6 +12,9 @@ import MBARCore
                 let result = ($0.items.first?.name ?? "").localizedStandardCompare($1.items.first?.name ?? "")
                 return result == .orderedSame ? $0.bundle < $1.bundle : result == .orderedAscending
             }
+            if !toggledApps.isEmpty {
+                toggledApps = toggledApps.filter { key, pid in grouped[key]?.first?.pid == pid }
+            }
             cachedCollection = nil
             appIcons = appIcons.filter { bundle, entry in grouped[bundle]?.first?.pid == entry.pid }
         }
@@ -41,6 +44,33 @@ import MBARCore
     var onShelfLockChanged: (() -> Void)?
     @Published private var storedIconScale: Double
     @Published private var itemStyles: [String: ShelfItemStyle]
+
+    @Published private(set) var iconRecipes: [String: IconRecipe] = [:]
+    @Published private var toggledApps: [String: pid_t] = [:]
+
+    func saveRecipe(_ recipe: IconRecipe?, bundle: String) throws {
+        guard !bundle.isEmpty else { throw IconRecipe.Invalid("应用标识无效。") }
+        if let recipe {
+            try WorkshopArtwork.validate(recipe, bundle: bundle, source: iconLibrary.entry(bundle).image)
+        }
+        var stored = defaults.dictionary(forKey: "shelfIconRecipes") ?? [:]
+        if let recipe { stored[bundle] = try JSONEncoder().encode(recipe) }
+        else { stored.removeValue(forKey: bundle) }
+        defaults.set(stored, forKey: "shelfIconRecipes")
+        iconRecipes[bundle] = recipe
+        toggledApps.removeValue(forKey: bundle)
+        onShelfContentChanged?()
+    }
+
+    func isLocallyOn(_ item: MenuItem) -> Bool { toggledApps[item.bundle] == item.pid }
+
+    func recordRecipeClick(_ item: MenuItem, right: Bool, success: Bool, expected: IconRecipe?) {
+        guard success, !right, let expected, expected.state == .toggle,
+              iconRecipes[item.bundle] == expected,
+              items.contains(where: { $0.id == item.id && $0.pid == item.pid && CFEqual($0.element, item.element) })
+        else { return }
+        toggledApps[item.bundle] = isLocallyOn(item) ? nil : item.pid
+    }
 
     func itemStyle(_ bundle: String) -> ShelfItemStyle { itemStyles[bundle] ?? .init() }
     func setItemStyle(_ style: ShelfItemStyle, for bundle: String) {
@@ -314,6 +344,11 @@ import MBARCore
         let legacy = Set(defaults.stringArray(forKey: "selectedBundles") ?? [])
         policy = ShelfPolicy(assignments: saved, legacySelected: legacy)
         defaults.set(policy.assignments.mapValues(\.rawValue), forKey: "itemCategories")
+        for (key, data) in defaults.dictionary(forKey: "shelfIconRecipes") ?? [:] {
+            guard let raw = data as? Data,
+                  let value = try? IconRecipe.parse(String(decoding: raw, as: UTF8.self), bundle: key) else { continue }
+            iconRecipes[key] = value
+        }
         if shelfOrder == .system { readLayout() }
         self.iconLibrary.onChange = { [weak self] in self?.queueIconUpdate() }
         self.hiding.onChange = { [weak self] phase, message in
@@ -360,11 +395,15 @@ import MBARCore
     func requestAccessibility() {
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+        PermissionAssistant.shared.show(.accessibility, model: self)
     }
-    func requestCapture() {
-        CGRequestScreenCaptureAccess()
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+    func repairAccessibility() {
+        PermissionAssistant.shared.repair(model: self)
+    }
+    func recheckOnActivation() {
+        let wasTrusted = trusted
+        checkPermissions()
+        if !wasTrusted && trusted { refreshContents() }
     }
     private func finishRefreshWaiters() {
         let callbacks = refreshWaiters; refreshWaiters.removeAll()
@@ -589,7 +628,7 @@ import MBARCore
 
     var missingNativeItems: [MenuItem] {
         collected.filter { item in
-            NativeReveal.canFill(state: iconLibrary.entry(item.bundle).state,
+            iconRecipes[item.bundle] == nil && NativeReveal.canFill(state: iconLibrary.entry(item.bundle).state,
                                  category: policy.category(item.bundle),
                                  single: singleItemBundles.contains(item.bundle) && iconLibrary.canCaptureNative(item.bundle),
                                  hasOverride: iconLibrary.hasOverride(item.bundle))
@@ -666,6 +705,7 @@ import MBARCore
     }
     func shelfLiveEligible(_ item: MenuItem) -> Bool {
         guard singleItemBundles.contains(item.bundle) else { return false }
+        if let recipe = iconRecipes[item.bundle], !recipe.usesSource { return false }
         switch iconLibrary.savedMapping(for: item)?.origin {
         case .custom, .userSelected: return false
         default: return true
@@ -705,13 +745,19 @@ import MBARCore
         liveImages = samples
         if previousSizes != items.map(shelfGlyphSize) { onShelfContentChanged?() }
     }
+    private func shelfSourceSize(_ item: MenuItem) -> CGSize? {
+        if let recipe = iconRecipes[item.bundle], recipe.off != "source" || recipe.on != "source" {
+            return nil
+        }
+        return shelfImage(for: item)?.size
+    }
     func shelfGlyphSize(for item: MenuItem) -> CGSize {
-        ShelfMetrics.glyphSize(shelfImage(for: item)?.size, scale: iconScale(for: item))
+        ShelfMetrics.glyphSize(shelfSourceSize(item), scale: iconScale(for: item))
     }
     var shelfMaxGlyphHeight: CGFloat { collected.map { shelfGlyphSize(for: $0).height }.max() ?? 0 }
 
     func previewWidth(for item: MenuItem) -> CGFloat {
-        ShelfMetrics.itemWidth(shelfImage(for: item)?.size, scale: iconScale(for: item))
+        ShelfMetrics.itemWidth(shelfSourceSize(item), scale: iconScale(for: item))
     }
     func openItem(_ item: MenuItem, right: Bool, fromSettings: Bool = false) {
         guard fromSettings || policy.category(item.bundle) == .automatic else { return }
@@ -726,6 +772,7 @@ import MBARCore
         // always-hidden items never become visible during this menu operation.
         applyHiding(revealing: [item.bundle])
         status = "正在打开 \(item.name)"
+        let clickedRecipe = fromSettings ? nil : iconRecipes[item.bundle]
         observeMenu(of: item, generation: generation)
         Task { [weak self] in
             guard let self else { return }
@@ -738,6 +785,7 @@ import MBARCore
             guard generation == self.interactionGeneration else { return }
             self.discovery.press(item, right: right, preferredDisplay: self.preferredDisplay) { [weak self] success, message in
                 guard let self, generation == self.interactionGeneration else { return }
+                self.recordRecipeClick(item, right: right, success: success, expected: clickedRecipe)
                 if let message { self.error = message; self.status = message; self.showSettings?() }
                 else { self.status = "菜单关闭后恢复隐藏；自定义弹窗可再点 MBAR 收起" }
             }
