@@ -10,12 +10,13 @@ struct ShelfItemGlyph: View {
     let style: ShelfItemStyle
     let preserveOriginal: Bool
     var motion = WorkshopMotion()
+    var cutout: NSImage? = nil
 
     var body: some View {
         let resolved = style.resolving(appearance)
         ShelfGlyph(image: image, onClearGlass: resolved.material.usesGlassForeground,
                    treatment: resolved.iconTreatment, preservesOriginalInk: preserveOriginal,
-                   forceOriginal: style.mode == .original, motion: motion)
+                   forceOriginal: style.mode == .original, motion: motion, cutout: cutout)
             .environment(\.shelfPalette, resolved)
     }
 }
@@ -31,18 +32,21 @@ struct ShelfGlyph: View {
     private let preservesOriginalInk: Bool
     private let forceOriginal: Bool
     private var motion = WorkshopMotion()
+    private var cutout: NSImage?
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.shelfPalette) private var palette
 
     init(image: NSImage?, onClearGlass: Bool, treatment: ShelfIconTreatment = .automatic,
-         preservesOriginalInk: Bool = false, forceOriginal: Bool = false, motion: WorkshopMotion = .init()) {
+         preservesOriginalInk: Bool = false, forceOriginal: Bool = false, motion: WorkshopMotion = .init(),
+         cutout: NSImage? = nil) {
         self.image = image
         self.onClearGlass = onClearGlass
         self.treatment = treatment
         self.preservesOriginalInk = preservesOriginalInk
         self.forceOriginal = forceOriginal
         self.motion = motion
+        self.cutout = cutout
         symbol = "circle.dotted"
         selected = false
     }
@@ -70,7 +74,16 @@ struct ShelfGlyph: View {
         let glyph = source.renderingMode(template ? .template : .original)
             .resizable().interpolation(.high).scaledToFit()
             .workshopMotion(motion)
-        if template {
+        if template, let cutout {
+            // On clear glass the sampled ink is composited above fixed colors.
+            // Remove the accent from the source mask before it is collected.
+            ZStack {
+                source.renderingMode(.template).resizable().interpolation(.high).scaledToFit()
+                Image(nsImage: cutout).renderingMode(.template).resizable().interpolation(.high).scaledToFit()
+                    .blendMode(.destinationOut)
+            }.compositingGroup().workshopMotion(motion).symbolRenderingMode(.monochrome)
+                .shelfInk(clearGlass: onClearGlass, treatment: treatment, selected: selected, glyph: true)
+        } else if template {
             glyph.symbolRenderingMode(.monochrome)
                 .shelfInk(clearGlass: onClearGlass, treatment: treatment, selected: selected, glyph: true)
         } else if (onClearGlass || palette != nil) && !reduceTransparency, let image {

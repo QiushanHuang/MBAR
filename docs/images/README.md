@@ -25,3 +25,11 @@ The animated README strip is an illustration of four presets, with original vect
 Run `./scripts/render-shelf-tour.sh` from the repository root with Xcode and ImageMagick 7 available. The Swift renderer reads MBARCore's preset definitions. The encoder shares a palette across each transition and exports a seamless 256-frame GIF at 25 frames per second.
 
 The Icon Studio, permissions and layout screenshots use isolated windows with sample data. The coffee cup comparison comes from the bundled awake-cup recipe rendered by the local MCP preview tool.
+
+## 0.8.4 in English and Simplified Chinese
+
+Run `./scripts/render-shelf-tour.sh en` and `./scripts/render-shelf-tour.sh zh` to render the localized tours and their first frames. The command without a language retains the original two-line bilingual artwork for older releases.
+
+The `084-en-` and `084-zh-` screenshots show the same settings, icon library, drawing canvas, template and spacing editor in isolated macOS windows. The coffee cup, star and other icons are examples. The spacing editor shows the default preview before any system changes.
+
+All navigation badges in `badges/` are local, static SVGs with text alternatives in the README. They require no badge service or network requests to a third-party renderer.

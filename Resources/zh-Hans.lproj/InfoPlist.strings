@@ -1,0 +1,2 @@
+"CFBundleDisplayName" = "MBAR";
+"NSScreenCaptureUsageDescription" = "MBAR 在你读取原生快照或启用下拉栏图标刷新时采集菜单栏画面。刷新图像仅在下拉栏打开期间使用，不采集音频。";

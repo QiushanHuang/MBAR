@@ -2,10 +2,15 @@
 # Requires Xcode's Swift toolchain and ImageMagick 7.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-d=.build/shelf-tour
+case "${1:-}" in
+  en|zh) suffix="-$1" ;;
+  "") suffix="" ;;
+  *) echo "Usage: $0 [en|zh]" >&2; exit 1 ;;
+esac
+d=".build/shelf-tour$suffix"
 mkdir -p "$d"
 swiftc -parse-as-library Sources/MBARCore/ShelfAppearance.swift scripts/render-shelf-tour.swift -o "$d/render"
-"$d/render" "$d/frames"
+"$d/render" "$d/frames" "${1:-}"
 # A fixed palette per scene pair avoids shimmer in the still portions of the sky.
 for i in 0 1 2 3; do
   first=$(printf '%03d' $((i * 64)))
@@ -21,5 +26,5 @@ for i in 0 1 2 3; do
     -layers OptimizeFrame -layers OptimizeTransparency -strip "$d/part$i.gif"
 done
 magick "$d"/part{0,1,2,3}.gif -loop 0 -strip "$d/tour.gif"
-cp "$d/tour.gif" docs/images/shelf-tour.gif
-cp "$d/frames/000.png" docs/images/shelf-tour.png
+cp "$d/tour.gif" "docs/images/shelf-tour$suffix.gif"
+cp "$d/frames/000.png" "docs/images/shelf-tour$suffix.png"

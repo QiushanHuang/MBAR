@@ -16,43 +16,43 @@ struct ShelfItemStyleEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("\(name) 的下拉栏外观").font(.headline).lineLimit(1)
+            Text(L("override.shelfAppearanceFor0", name)).font(.headline).lineLimit(1)
             HStack(spacing: 8) {
                 sample(dark: false)
                 sample(dark: true)
             }
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 12) {
                 GridRow {
-                    Text("图标配色")
-                    Picker("图标配色", selection: $draft.mode) {
-                        Text("随预设").tag(ShelfItemStyle.Mode.inherit)
-                        Text("原图").tag(ShelfItemStyle.Mode.original)
-                        Text("随前景").tag(ShelfItemStyle.Mode.foreground)
-                        Text("自选色").tag(ShelfItemStyle.Mode.custom)
+                    Text(L("override.iconColor"))
+                    Picker(L("override.iconColor"), selection: $draft.mode) {
+                        Text(L("override.preset")).tag(ShelfItemStyle.Mode.inherit)
+                        Text(L("override.original")).tag(ShelfItemStyle.Mode.original)
+                        Text(L("override.foreground")).tag(ShelfItemStyle.Mode.foreground)
+                        Text(L("appearance.custom")).tag(ShelfItemStyle.Mode.custom)
                     }
                     .labelsHidden().pickerStyle(.segmented)
-                    .help("原图保留来源颜色。随前景强制使用下拉栏的前景色。自选色只改变这个应用。")
+                    .help(L("override.originalKeepsTheSourceColorsForeground"))
                 }
                 if draft.mode == .custom {
                     GridRow {
-                        Text("自选色")
-                        ShelfColorControl(label: "图标颜色", tint: $draft.tint)
+                        Text(L("appearance.custom"))
+                        ShelfColorControl(label: L("override.iconTint"), tint: $draft.tint)
                     }
                 }
-                slider("不透明度", override: $draft.opacity, fallback: appearance.iconOpacity,
+                slider(L("override.opacity"), override: $draft.opacity, fallback: appearance.iconOpacity,
                        range: ShelfAppearance.iconOpacityRange, step: 0.01)
-                slider("图标大小", override: $draft.scale, fallback: globalScale,
+                slider(L("override.iconSize"), override: $draft.scale, fallback: globalScale,
                        range: ShelfIconScale.range, step: ShelfIconScale.step)
             }
-            Text("单独设置优先于外观预设。更换图标来源后仍会保留。")
+            Text(L("override.theseOverridesTakePriorityOverPresets"))
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
-                Button("全部跟随") { draft = .init() }.disabled(draft.isInherited)
+                Button(L("override.resetAll")) { draft = .init() }.disabled(draft.isInherited)
                 Spacer()
-                Button("取消", action: cancel).keyboardShortcut(.cancelAction)
-                Button("应用") { save(draft) }.keyboardShortcut(.defaultAction)
+                Button(L("common.cancel"), action: cancel).keyboardShortcut(.cancelAction)
+                Button(L("override.apply")) { save(draft) }.keyboardShortcut(.defaultAction)
             }
-        }.padding(18).frame(width: 536)
+        }.padding(18).frame(width: AppLanguage.current == .english ? 562 : 536)
     }
 
     private func sample(dark: Bool) -> some View {
@@ -69,7 +69,7 @@ struct ShelfItemStyleEditor: View {
             .frame(maxWidth: .infinity, minHeight: 66)
             .background(dark ? Color(white: 0.11) : Color(white: 0.94), in: RoundedRectangle(cornerRadius: 10))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(dark ? "深色背景单独配色" : "浅色背景单独配色")
+            .accessibilityLabel(dark ? L("override.customColorsOnDark") : L("override.customColorsOnLight"))
     }
 
     private func slider(_ label: String, override: Binding<Double?>, fallback: Double,
@@ -83,10 +83,10 @@ struct ShelfItemStyleEditor: View {
                 }
                 .frame(maxWidth: .infinity)
                 Text(current.formatted(.percent)).font(.callout.monospacedDigit()).frame(width: 44, alignment: .trailing)
-                Button("跟随") { override.wrappedValue = nil }
+                Button(L("override.reset")) { override.wrappedValue = nil }
                     .disabled(override.wrappedValue == nil)
                     .controlSize(.small)
-                    .accessibilityLabel(label + "跟随全局设置")
+                    .accessibilityLabel(L("override.useGlobal", label))
             }
         }
     }

@@ -1,0 +1,2 @@
+"CFBundleDisplayName" = "MBAR";
+"NSScreenCaptureUsageDescription" = "MBAR captures menu bar icons when you request a snapshot or enable live refresh. Live frames stay in memory only while the shelf is open. No audio is captured.";

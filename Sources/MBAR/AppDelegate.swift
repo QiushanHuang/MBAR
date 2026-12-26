@@ -28,12 +28,22 @@ final class ShelfPanel: NSPanel {
         statusItem = NSStatusBar.system.statusItem(withLength: 28)
         if let button = statusItem.button {
             button.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: "MBAR")
-            button.toolTip = "MBAR · 点击展开，右键设置"
-            button.setAccessibilityLabel("MBAR 下拉栏")
+            button.toolTip = L("menu.hint")
+            button.setAccessibilityLabel(L("menu.shelf"))
             button.target = self; button.action = #selector(statusClicked)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         model.showSettings = { [weak self] in self?.showSettings() }
+        model.onLanguageChanged = { [weak self] in
+            guard let self else { return }
+            self.statusItem.button?.toolTip = L("menu.hint")
+            self.statusItem.button?.setAccessibilityLabel(L("menu.shelf"))
+            if self.shelf?.isVisible == true {
+                self.statusItem.button?.image = NSImage(systemSymbolName: "chevron.up", accessibilityDescription: L("menu.closeMBARShelf"))
+                self.resizeShelf()
+            }
+            PermissionAssistant.shared.refreshLanguage()
+        }
         model.closeShelf = { [weak self] in self?.closeShelf(reason: .item) }
         model.onRecovery = { [weak self] in self?.closeShelf(reason: .recovery) }
         model.shelfVisible = { [weak self] in self?.shelf?.isVisible == true }
@@ -141,31 +151,36 @@ final class ShelfPanel: NSPanel {
     private func showMenu() {
         let menu = NSMenu()
         let locked = shelf?.isVisible == true && model.shelfLock.isLocked
-        let toggleTitle = shelf?.isVisible == true ? "收起下拉栏" : "打开下拉栏"
-        menu.addItem(withTitle: locked ? "解锁并收起下拉栏" : toggleTitle,
+        let toggleTitle = shelf?.isVisible == true ? L("menu.closeShelf") : L("menu.openShelf")
+        menu.addItem(withTitle: locked ? L("menu.unlockAndCloseShelf") : toggleTitle,
                      action: locked ? #selector(unlockAndClose) : #selector(toggleShelf), keyEquivalent: "")
-        let styles = menu.addItem(withTitle: "下拉栏样式", action: nil, keyEquivalent: "")
+        let styles = menu.addItem(withTitle: L("menu.shelfLayout"), action: nil, keyEquivalent: "")
         styles.submenu = options(ShelfStyle.allCases.map { ($0.title, $0.rawValue) },
                                  selected: model.shelfStyle.rawValue, action: #selector(chooseStyle(_:)))
-        let positions = menu.addItem(withTitle: "下拉栏位置", action: nil, keyEquivalent: "")
+        let positions = menu.addItem(withTitle: L("menu.shelfPosition"), action: nil, keyEquivalent: "")
         positions.submenu = options([ShelfPlacement.left, .anchor, .right].map { ($0.title, $0.rawValue) },
                                     selected: model.shelfPlacement.rawValue, action: #selector(choosePlacement(_:)))
         if model.shelfPlacement == .anchor {
-            let alignment = menu.addItem(withTitle: "入口下方展开方向", action: nil, keyEquivalent: "")
+            let alignment = menu.addItem(withTitle: L("menu.expandBelowArrow"), action: nil, keyEquivalent: "")
             alignment.submenu = options(ShelfAlignment.allCases.map { ($0.title, $0.rawValue) },
                                         selected: model.shelfAlignment.rawValue, action: #selector(chooseAlignment(_:)))
         }
-        let presets = menu.addItem(withTitle: "下拉栏外观预设", action: nil, keyEquivalent: "")
-        presets.submenu = options(model.shelfPresets.map { ($0.name, $0.id) },
+        let presets = menu.addItem(withTitle: L("menu.shelfPresets"), action: nil, keyEquivalent: "")
+        presets.submenu = options(model.shelfPresets.map { ($0.displayName, $0.id) },
                                   selected: model.selectedShelfPresetID, action: #selector(choosePreset(_:)))
         presets.submenu?.addItem(.separator())
-        presets.submenu?.addItem(withTitle: "编辑外观…", action: #selector(editAppearance), keyEquivalent: "").target = self
+        presets.submenu?.addItem(withTitle: L("menu.editAppearance"), action: #selector(editAppearance), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "显示全部图标", action: #selector(showAll), keyEquivalent: "")
+        menu.addItem(withTitle: L("menu.showAllIcons"), action: #selector(showAll), keyEquivalent: "")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "重新授权辅助功能…", action: #selector(repairAccessibility), keyEquivalent: "")
-        menu.addItem(withTitle: "设置…", action: #selector(showSettings), keyEquivalent: ",")
-        menu.addItem(withTitle: "退出 MBAR", action: #selector(quit), keyEquivalent: "q")
+        menu.addItem(withTitle: L("menu.reauthorizeAccessibility"), action: #selector(repairAccessibility), keyEquivalent: "")
+        let languages = menu.addItem(withTitle: L("language.choose"), action: nil, keyEquivalent: "")
+        languages.submenu = options(AppLanguage.allCases.map { ($0.title, $0.rawValue) },
+                                    selected: model.language.rawValue, action: #selector(chooseLanguage(_:)))
+        languages.submenu?.autoenablesItems = false
+        for item in languages.submenu?.items ?? [] { item.isEnabled = settings?.attachedSheet == nil }
+        menu.addItem(withTitle: L("menu.settings"), action: #selector(showSettings), keyEquivalent: ",")
+        menu.addItem(withTitle: L("menu.quitMBAR"), action: #selector(quit), keyEquivalent: "q")
         for item in menu.items { item.target = self }
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
@@ -183,6 +198,11 @@ final class ShelfPanel: NSPanel {
     }
     @objc private func chooseStyle(_ sender: NSMenuItem) {
         if let raw = sender.representedObject as? String, let value = ShelfStyle(rawValue: raw) { model.shelfStyle = value }
+    }
+    @objc private func chooseLanguage(_ sender: NSMenuItem) {
+        guard settings?.attachedSheet == nil, let raw = sender.representedObject as? String,
+              let language = AppLanguage(rawValue: raw) else { return }
+        model.selectLanguage(language)
     }
     @objc private func choosePlacement(_ sender: NSMenuItem) {
         if let raw = sender.representedObject as? String, let value = ShelfPlacement(rawValue: raw) { model.shelfPlacement = value }
@@ -228,7 +248,7 @@ final class ShelfPanel: NSPanel {
         model.checkPermissions()
         guard model.trusted else {
             showSettings()
-            model.error = "需要辅助功能权限以读取并打开菜单栏项目。原始图标资源不需要屏幕录制权限。"
+            model.error = L("menu.needsAccess")
             return
         }
         let click = invokingEntryClick
@@ -308,7 +328,7 @@ final class ShelfPanel: NSPanel {
                 for window in shelfWindows { window.animator().alphaValue = 1 }
             }
         }
-        statusItem.button?.image = NSImage(systemSymbolName: "chevron.up", accessibilityDescription: "收起 MBAR")
+        statusItem.button?.image = NSImage(systemSymbolName: "chevron.up", accessibilityDescription: L("menu.closeMBARShelf"))
     }
     private func resizeShelf() {
         guard let panel = shelf, panel.isVisible, let anchor = shelfAnchor, let screen = shelfScreen else { return }

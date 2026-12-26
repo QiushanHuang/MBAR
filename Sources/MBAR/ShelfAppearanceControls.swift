@@ -8,23 +8,23 @@ struct ShelfColorControl: View {
     @State private var draft: String?
     @FocusState private var editing: Bool
 
-    private static let colors: [(name: String, value: ShelfTint)] = [
-        ("白", .white), ("黑", .black), ("石墨", .init(red: 0.24, green: 0.27, blue: 0.33)),
-        ("青绿", .sea), ("天蓝", .init(red: 0.18, green: 0.54, blue: 0.98)),
-        ("靛蓝", .indigo), ("紫罗兰", .init(red: 0.67, green: 0.37, blue: 0.85)),
-        ("珊瑚", .init(red: 0.96, green: 0.37, blue: 0.39)), ("琥珀", .init(red: 1, green: 0.72, blue: 0.25))
-    ]
+    private static var colors: [(name: String, value: ShelfTint)] { [
+        (L("color.white"), .white), (L("color.black"), .black), (L("color.graphite"), .init(red: 0.24, green: 0.27, blue: 0.33)),
+        (L("color.teal"), .sea), (L("color.skyBlue"), .init(red: 0.18, green: 0.54, blue: 0.98)),
+        (L("color.indigo"), .indigo), (L("color.violet"), .init(red: 0.67, green: 0.37, blue: 0.85)),
+        (L("color.coral"), .init(red: 0.96, green: 0.37, blue: 0.39)), (L("color.amber"), .init(red: 1, green: 0.72, blue: 0.25))
+    ] }
 
     private var invalid: Bool { draft.map { ShelfTint(hex: $0) == nil } ?? false }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 7) {
-                ColorPicker("选择" + label, selection: Binding(get: { tint.color }, set: { value in
+            HStack(spacing: AppLanguage.current == .english ? 4 : 7) {
+                ColorPicker(L("color.choose", label), selection: Binding(get: { tint.color }, set: { value in
                     if let color = ShelfTint(color: value) { choose(color) }
                 }), supportsOpacity: false)
-                .labelsHidden().help("打开系统取色器")
-                TextField(label + "色值", text: Binding(get: { draft ?? tint.hex }, set: { draft = String($0.prefix(32)) }))
+                .labelsHidden().help(L("color.openTheSystemColorPicker"))
+                TextField(L("color.hex", label), text: Binding(get: { draft ?? tint.hex }, set: { draft = String($0.prefix(32)) }))
                     .textFieldStyle(.roundedBorder)
                     .font(.system(.callout, design: .monospaced)).frame(width: 88)
                     .focused($editing).onSubmit(commit)
@@ -33,7 +33,7 @@ struct ShelfColorControl: View {
                         if !active, draft != nil { commit() }
                     }
                     .onChange(of: tint) { _, _ in draft = nil }
-                    .help("输入 #RGB 或 #RRGGBB，按回车应用")
+                    .help(L("color.enterRGBOrRRGGBBAndPress"))
                 Spacer(minLength: 1)
                 ForEach(Self.colors, id: \.name) { sample in
                     let selected = sample.value.hex == tint.hex
@@ -47,16 +47,16 @@ struct ShelfColorControl: View {
                                         .foregroundStyle(sample.value.luminance < 0.179 ? Color.white : Color.black)
                                 }
                             }
-                            .frame(width: 21, height: 24).contentShape(Rectangle())
+                            .frame(width: AppLanguage.current == .english ? 19 : 21, height: 24).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(label + "，" + sample.name)
+                    .accessibilityLabel(label + L("punctuation.comma") + sample.name)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .help(sample.name + " · " + sample.value.hex)
                 }
             }
             if invalid {
-                Label("请输入 3 位或 6 位十六进制颜色", systemImage: "exclamationmark.circle")
+                Label(L("color.enterA3Or6Digit"), systemImage: "exclamationmark.circle")
                     .font(.caption).foregroundStyle(.orange)
             }
         }

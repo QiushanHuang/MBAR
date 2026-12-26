@@ -1,3 +1,4 @@
+import MBARCore
 import AppKit
 import Combine
 import SwiftUI
@@ -7,9 +8,9 @@ enum SettingsPane: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .apps: return "菜单栏应用"
-        case .shelf: return "下拉栏"
-        case .appearance: return "外观"
+        case .apps: return L("pane.apps")
+        case .shelf: return L("pane.shelf")
+        case .appearance: return L("pane.appearance")
         }
     }
     var symbol: String {
@@ -41,9 +42,13 @@ enum SettingsPane: String, CaseIterable {
         bar.displayMode = .iconAndLabel
         toolbarStyle = .preference
         toolbar = bar
-        selection = model.$settingsPane.removeDuplicates().sink { [weak self] pane in
-            self?.title = pane.title
-            self?.toolbar?.selectedItemIdentifier = pane.identifier
+        selection = model.$settingsPane.combineLatest(model.$language).sink { [weak self] pane, _ in
+            guard let self else { return }
+            self.title = pane.title
+            self.toolbar?.selectedItemIdentifier = pane.identifier
+            for item in self.toolbar?.items ?? [] {
+                self.updateLabel(item)
+            }
         }
         attachSettings()
         center()
@@ -104,15 +109,20 @@ enum SettingsPane: String, CaseIterable {
     }
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        guard let index = SettingsPane.allCases.firstIndex(where: { $0.identifier == id }) else { return nil }
-        let page = SettingsPane.allCases[index]
+        guard SettingsPane.allCases.contains(where: { $0.identifier == id }) else { return nil }
         let item = NSToolbarItem(itemIdentifier: id)
-        item.image = NSImage(systemSymbolName: page.symbol, accessibilityDescription: page.title)
-        item.label = page.title
-        item.toolTip = "\(page.title)  ⌘\(index + 1)"
+        updateLabel(item)
         item.target = self
         item.action = #selector(selectPane(_:))
         return item
+    }
+    private func updateLabel(_ item: NSToolbarItem) {
+        guard let index = SettingsPane.allCases.firstIndex(where: { $0.identifier == item.itemIdentifier }) else { return }
+        let page = SettingsPane.allCases[index]
+        guard item.label != page.title else { return }
+        item.image = NSImage(systemSymbolName: page.symbol, accessibilityDescription: page.title)
+        item.label = page.title
+        item.toolTip = "\(page.title)  ⌘\(index + 1)"
     }
     @objc private func selectPane(_ item: NSToolbarItem) {
         if let page = SettingsPane.allCases.first(where: { $0.identifier == item.itemIdentifier }) {

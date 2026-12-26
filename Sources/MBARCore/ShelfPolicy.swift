@@ -41,13 +41,37 @@ public enum ShelfStyle: String, CaseIterable, Sendable { case strip, grid, list 
 public enum ShelfPlacement: String, CaseIterable, Sendable { case anchor, left, right }
 public enum ShelfAlignment: String, CaseIterable, Sendable { case left, center, right }
 public enum ShelfToolsSide: String, CaseIterable, Sendable { case left, right }
-public enum ShelfSpacing: String, CaseIterable, Sendable {
-    case compact, standard, roomy
-    public var points: CGFloat {
-        switch self {
-        case .compact: return 1
-        case .standard: return 4
-        case .roomy: return 9
+/// The first three releases with spacing persisted a preset name. Keep reading
+/// and writing those names and store intermediate values as point counts.
+public struct ShelfSpacing: RawRepresentable, Hashable, CaseIterable, Sendable {
+    public static let range = 0...24
+    public static let compact = Self(1)
+    public static let standard = Self(4)
+    public static let roomy = Self(9)
+    public static let allCases = range.map { Self($0) }
+    public let value: Int
+    public var points: CGFloat { CGFloat(value) }
+
+    public init(_ points: Int) {
+        value = min(Self.range.upperBound, max(Self.range.lowerBound, points))
+    }
+
+    public init?(rawValue: String) {
+        switch rawValue {
+        case "compact": self = .compact
+        case "standard": self = .standard
+        case "roomy": self = .roomy
+        default:
+            guard let n = Int(rawValue), Self.range.contains(n) else { return nil }
+            self.init(n)
+        }
+    }
+    public var rawValue: String {
+        switch value {
+        case 1: return "compact"
+        case 4: return "standard"
+        case 9: return "roomy"
+        default: return String(value)
         }
     }
 }

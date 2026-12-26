@@ -6,9 +6,9 @@ enum ShelfOrder: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .name: return "按名称"
-        case .system: return "跟随系统"
-        case .custom: return "自定义"
+        case .name: return L("order.name")
+        case .system: return L("order.system")
+        case .custom: return L("order.custom")
         }
     }
 }
@@ -18,12 +18,12 @@ enum LayoutError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .invalid: return "无法识别当前系统的菜单栏位置数据。"
-        case .conflict: return "系统位置已变化。请重新读取并核对顺序。"
-        case .unavailable: return "无法访问菜单栏布局，请检查文件访问权限。"
-        case .ambiguous: return "有项目无法唯一对应系统位置，请重新读取。"
-        case .unconfirmed: return "未能确认位置更新。请重新读取布局，检查是否需要恢复。"
-        case .noBackup: return "没有可恢复的位置快照。"
+        case .invalid: return L("ordering.couldNotReadTheSystemS")
+        case .conflict: return L("ordering.systemPositionsHaveChangedReloadAnd")
+        case .unavailable: return L("ordering.canTAccessTheMenuBar")
+        case .ambiguous: return L("ordering.someItemsDonTHaveA")
+        case .unconfirmed: return L("ordering.couldNotConfirmTheUpdateReload")
+        case .noBackup: return L("ordering.thereIsNoSavedPositionBackup")
         }
     }
 }

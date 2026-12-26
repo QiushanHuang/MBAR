@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-release_dir="${1:-$PWD/dist/release-0.8.3}"
+release_dir="${1:-$PWD/dist/release-0.8.4}"
 case "$release_dir" in /*) ;; *) echo 'Use an absolute release directory.' >&2; exit 1 ;; esac
 if [[ -e "$release_dir" ]]; then
   echo "Output already exists; choose a new directory: $release_dir" >&2
@@ -22,7 +22,8 @@ base="MBAR-${version}-macos-${arch}"
 codesign --verify --strict "$release_dir/staging/MBAR.app"
 cp README.md CONTRIBUTORS.md CONTRIBUTING.md CHANGELOG.md "$release_dir/staging/"
 mkdir -p "$release_dir/staging/docs/images" "$release_dir/staging/docs/releases"
-cp docs/images/*.png docs/images/shelf-tour.gif docs/images/README.md "$release_dir/staging/docs/images/"
+cp docs/images/*.png docs/images/shelf-tour*.gif docs/images/README.md "$release_dir/staging/docs/images/"
+cp -R docs/images/badges "$release_dir/staging/docs/images/"
 cp docs/releases/v*.md "$release_dir/staging/docs/releases/"
 cp docs/icon-extraction.md docs/icon-studio.md docs/menu-bar-lifecycle.md "$release_dir/staging/docs/"
 mkdir -p "$release_dir/staging/skills"

@@ -62,9 +62,12 @@ public struct IconEvidence: Sendable {
     public let menuSized: Bool
     public let family: String?
     public let declaredTemplate: Bool
-    public init(path: String, digest: String, transparent: Bool, menuSized: Bool, family: String? = nil, declaredTemplate: Bool = false) {
+    public let compactGlyph: Bool
+    public init(path: String, digest: String, transparent: Bool, menuSized: Bool, family: String? = nil,
+                declaredTemplate: Bool = false, compactGlyph: Bool = false) {
         self.path = path; self.digest = digest; self.transparent = transparent; self.menuSized = menuSized; self.family = family
         self.declaredTemplate = declaredTemplate
+        self.compactGlyph = compactGlyph
     }
     public static func tokens(_ text: String) -> [String] {
         let camel = text.replacingOccurrences(of: "([a-z0-9])([A-Z])", with: "$1 $2", options: .regularExpression)
@@ -75,10 +78,24 @@ public struct IconEvidence: Sendable {
     private var nameTokens: [String] { Self.tokens(name) }
     public var strongName: Bool {
         let t = nameTokens
-        return t.contains("tray") || t.contains(where: { $0.hasPrefix("menubar") || $0.hasPrefix("statusbar") || $0.hasPrefix("statusicon") || $0.hasPrefix("trayicon") })
-            || zip(t, t.dropFirst()).contains { ($0 == "status" && ["item", "bar", "icon"].contains($1)) || ($0 == "menu" && $1 == "bar") }
+        return t.contains("tray") || t.contains(where: {
+            $0.hasPrefix("menubar") || $0.hasPrefix("statusbar") || $0.hasPrefix("statusicon")
+                || $0.hasPrefix("trayicon") || $0.hasPrefix("statusitem") || $0.hasPrefix("menuextra")
+                || $0.hasPrefix("systemtray")
+        }) || zip(t, t.dropFirst()).contains {
+            ($0 == "status" && ["item", "bar", "icon"].contains($1)) || ($0 == "menu" && ["bar", "extra"].contains($1))
+        }
     }
-    public var template: Bool { declaredTemplate || nameTokens.contains("template") }
+    public var template: Bool { declaredTemplate || nameTokens.contains("template") || name.lowercased().hasSuffix("template") }
+    /// Small, transparent, unqualified status artwork can also be conclusive
+    /// without a Template suffix. Do not promote generic logos or variants.
+    private var exactStatusGlyph: Bool {
+        guard compactGlyph, transparent, menuSized else { return false }
+        let stem = name.replacingOccurrences(of: "@[123]x$", with: "", options: .regularExpression)
+        return ["tray", "trayicon", "systemtray", "systemtrayicon", "menubar", "menubaricon",
+                "menuextra", "menuextraicon", "statusitem", "statusitemicon", "statusbar",
+                "statusbaricon", "statusicon"].contains(Self.tokens(stem).joined())
+    }
     public var excluded: Bool {
         let t = Self.tokens(path)
         return !Set(t).isDisjoint(with: ["appicon", "favicon", "installer", "dock", "toolbar"])
@@ -95,27 +112,29 @@ public struct IconEvidence: Sendable {
         let directory = Self.tokens((path as NSString).deletingLastPathComponent)
         return (strongName ? 50 : (nameTokens.contains("status") || nameTokens.contains("icon") ? 10 : 0))
             + (directory.contains("tray") || directory.contains("menubar") ? 20 : 0)
-            + (template ? 15 : 0) + (transparent ? 10 : 0) + (menuSized ? 5 : 0)
+            + (template || exactStatusGlyph ? 15 : 0) + (transparent ? 10 : 0) + (menuSized ? 5 : 0)
     }
     public var worthInspecting: Bool {
-        !excluded && (strongName || template || !Set(Self.tokens(path)).isDisjoint(with: ["status", "icon", "icons", "tray", "menubar"]))
+        !excluded && (strongName || template || !Set(Self.tokens(path)).isDisjoint(with:
+            ["status", "icon", "icons", "tray", "menubar", "menuextra", "menuicon", "statusitem", "logo", "indicator"]))
     }
 }
 public enum IconRanker {
     public static func automaticIndex(_ entries: [IconEvidence], complete: Bool, itemCount: Int) -> Int? {
         guard complete, itemCount == 1 else { return nil }
+        let scores = entries.map(\.score)
         let ranked = entries.indices.filter { !entries[$0].excluded }.sorted {
-            entries[$0].score == entries[$1].score ? entries[$0].path < entries[$1].path : entries[$0].score > entries[$1].score
+            scores[$0] == scores[$1] ? entries[$0].path < entries[$1].path : scores[$0] > scores[$1]
         }
         guard let first = ranked.first else { return nil }
         let winner = entries[first]
         guard winner.strongName, winner.menuSized, winner.score >= 80, !winner.ambiguousVariant else { return nil }
         // Duplicates cannot hide a competing state variant from the decision.
-        guard !ranked.contains(where: { entries[$0].ambiguousVariant && (entries[$0].strongName || winner.score - entries[$0].score < 25) }) else { return nil }
+        guard !ranked.contains(where: { entries[$0].ambiguousVariant && (entries[$0].strongName || scores[first] - scores[$0] < 25) }) else { return nil }
         let competitor = ranked.dropFirst().first {
             entries[$0].digest != winner.digest && (winner.family == nil || entries[$0].family != winner.family)
         }
-        guard competitor.map({ winner.score - entries[$0].score >= 25 }) ?? true else { return nil }
+        guard competitor.map({ scores[first] - scores[$0] >= 25 }) ?? true else { return nil }
         return first
     }
 }

@@ -1,3 +1,4 @@
+import MBARCore
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -18,9 +19,14 @@ struct MenuBarLayoutEditor: View {
     @State private var canRestore = false
 
     private enum Action: String, Identifiable {
-        case apply = "更新系统位置"
-        case restore = "恢复上次系统位置"
+        case apply, restore
         var id: Self { self }
+        var title: String {
+            switch self {
+            case .apply: return L("editor.updateSystemPositions")
+            case .restore: return L("editor.restorePreviousPositions")
+            }
+        }
     }
 
     private var rows: [MenuItem] {
@@ -49,11 +55,11 @@ struct MenuBarLayoutEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("图标排序").font(.title2.bold())
+                Text(L("editor.iconOrder")).font(.title2.bold())
                 Spacer()
-                Picker("排序范围", selection: $system) {
-                    Text("下拉栏").tag(false)
-                    Text("系统菜单栏").tag(true)
+                Picker(L("editor.reorder"), selection: $system) {
+                    Text(L("pane.shelf")).tag(false)
+                    Text(L("editor.systemMenuBar")).tag(true)
                 }
                 .labelsHidden().pickerStyle(.segmented).fixedSize()
                 .onChange(of: system) { _, value in
@@ -63,16 +69,16 @@ struct MenuBarLayoutEditor: View {
             }
             if system {
                 HStack {
-                    Text("仅调整位置唯一的第三方图标").font(.callout)
+                    Text(L("editor.onlyThirdPartyIconsWithUnique")).font(.callout)
                     Spacer()
                     if baseline == nil {
-                        Button("选择布局文件…", action: selectLayoutFile).controlSize(.small)
+                        Button(L("editor.chooseLayoutFile"), action: selectLayoutFile).controlSize(.small)
                     }
-                    Button("重新读取") { readSystem() }.controlSize(.small)
+                    Button(L("editor.reload")) { readSystem() }.controlSize(.small)
                 }
             } else {
                 HStack {
-                    Picker("下拉栏顺序", selection: $order) {
+                    Picker(L("editor.shelfOrder"), selection: $order) {
                         ForEach(ShelfOrder.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .labelsHidden().pickerStyle(.segmented)
@@ -85,14 +91,14 @@ struct MenuBarLayoutEditor: View {
                     }
                     Spacer()
                     if order == .system && model.nativeLayout == nil {
-                        Button("选择布局文件…", action: selectLayoutFile).controlSize(.small)
+                        Button(L("editor.chooseLayoutFile"), action: selectLayoutFile).controlSize(.small)
                     } else {
-                        Menu("快照") {
-                            Button("保存当前顺序") {
+                        Menu(L("editor.snapshot")) {
+                            Button(L("editor.saveCurrentOrder")) {
                                 model.saveOrderSnapshot(rows.map(\.id))
-                                shelfNotice = "已保存当前顺序，可从快照恢复。"
+                                shelfNotice = L("editor.orderSavedRestoreItFromSnapshot")
                             }.disabled(rows.isEmpty)
-                            Button("恢复已保存的顺序") {
+                            Button(L("editor.restoreSavedOrder")) {
                                 shelfIDs = model.savedShelfOrder
                                 order = .custom
                             }.disabled(model.savedShelfOrder.isEmpty)
@@ -104,7 +110,7 @@ struct MenuBarLayoutEditor: View {
 
             let items = rows
             if items.isEmpty {
-                ContentUnavailableView(system ? "暂无可调整的系统位置" : "下拉栏暂无项目",
+                ContentUnavailableView(system ? L("editor.noSystemPositionsAvailableToEdit") : L("editor.theShelfIsEmpty"),
                                        systemImage: "menubar.rectangle")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -122,11 +128,11 @@ struct MenuBarLayoutEditor: View {
                                 Button { move(IndexSet(integer: index), to: index - 1) } label: {
                                     Image(systemName: "chevron.up").frame(width: 22, height: 22)
                                 }
-                                .disabled(index == 0).accessibilityLabel("向前移动" + item.name)
+                                .disabled(index == 0).accessibilityLabel(L("editor.moveUp") + item.name)
                                 Button { move(IndexSet(integer: index), to: index + 2) } label: {
                                     Image(systemName: "chevron.down").frame(width: 22, height: 22)
                                 }
-                                .disabled(index + 1 == items.count).accessibilityLabel("向后移动" + item.name)
+                                .disabled(index + 1 == items.count).accessibilityLabel(L("editor.moveDown") + item.name)
                             }
                         }
                         .buttonStyle(.borderless)
@@ -145,16 +151,16 @@ struct MenuBarLayoutEditor: View {
                 .frame(minHeight: 34, alignment: .topLeading)
             HStack {
                 if system && canRestore {
-                    Button("恢复上次位置…") { confirm = .restore }
+                    Button(L("editor.restorePositions")) { confirm = .restore }
                 }
                 if working { ProgressView().controlSize(.small) }
                 Spacer()
-                Button(system ? "关闭" : "取消") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(system ? L("common.close") : L("common.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 if system {
-                    Button("应用到系统…") { confirm = .apply }
+                    Button(L("editor.applyToSystem")) { confirm = .apply }
                         .disabled(systemIDs == originalIDs || systemListChanged || baseline == nil)
                 } else {
-                    Button("应用到下拉栏") {
+                    Button(L("studio.applyToShelf")) {
                         model.setShelfOrder(order, ids: items.map(\.id))
                         dismiss()
                     }
@@ -163,7 +169,7 @@ struct MenuBarLayoutEditor: View {
                 }
             }
         }
-        .padding(22).frame(width: 470, height: 488)
+        .padding(22).frame(width: AppLanguage.current == .english ? 566 : 470, height: 488)
         .disabled(working)
         .interactiveDismissDisabled(working)
         .onAppear {
@@ -172,31 +178,31 @@ struct MenuBarLayoutEditor: View {
             if order == .system { model.readLayout() }
         }
         .alert(item: $confirm) { action in
-            Alert(title: Text(action.rawValue + "？"),
+            Alert(title: Text(action.title + L("punctuation.question")),
                   message: Text(action == .apply
-                    ? "将更新 macOS 菜单栏的偏好位置，并自动备份本次调整前的位置。部分应用会在下次显示时采用新位置。"
-                    : "将恢复上一次通过 MBAR 调整的系统位置。若相关图标已被重新排列，恢复会停止。"),
-                  primaryButton: .default(Text(action.rawValue)) { commit(action) },
-                  secondaryButton: .cancel(Text("取消")))
+                    ? L("editor.thisUpdatesTheMacOSMenuBar")
+                    : L("editor.restoresTheLastPositionsChangedBy")),
+                  primaryButton: .default(Text(action.title)) { commit(action) },
+                  secondaryButton: .cancel(Text(L("common.cancel"))))
         }
     }
 
     private var footer: String {
         if system {
             if let message { return message }
-            if systemListChanged { return "运行中的图标已变化，请重新读取后再调整。" }
-            return "按从左到右的顺序拖动。应用时将更新系统菜单栏位置，并保存一份可恢复的快照。"
+            if systemListChanged { return L("editor.runningItemsChangedReloadBeforeEditing") }
+            return L("editor.dragToReorderFromLeftTo")
         }
         if let shelfNotice { return shelfNotice }
         switch order {
-        case .name: return "下拉栏按应用名称排列。"
+        case .name: return L("editor.theShelfListsAppsByName")
         case .system:
-            if let issue = model.layoutNotice { return issue + " 当前按名称排列。" }
+            if let issue = model.layoutNotice { return issue + L("editor.sortedByNameForNow") }
             let known = Set(model.nativeLayout?.orderedBundles ?? [])
             let eligible = eligibleItems
             let matched = rows.filter { known.contains($0.bundle) && eligible[$0.bundle] != nil }.count
-            return "已匹配 \(matched) / \(rows.count) 项。每次打开时读取系统顺序，未匹配项按名称排在末尾。"
-        case .custom: return "拖动行或使用箭头调整下拉栏顺序。新项目会排在末尾。"
+            return L("editor.matched0Of1TheShelf", matched, rows.count)
+        case .custom: return L("editor.dragRowsOrUseTheArrows")
         }
     }
 
@@ -211,17 +217,17 @@ struct MenuBarLayoutEditor: View {
 
     private func selectLayoutFile() {
         let chooser = NSOpenPanel()
-        chooser.title = "选择菜单栏布局文件"
-        chooser.message = "请选择此目录中的 com.apple.MenuBar.plist。调整系统位置时会另行确认。"
+        chooser.title = L("editor.chooseMenuBarLayout")
+        chooser.message = L("editor.selectComAppleMenuBarPlistIn")
         chooser.directoryURL = model.layoutURL.deletingLastPathComponent()
         chooser.allowedContentTypes = [.propertyList]
         chooser.allowsMultipleSelection = false
         chooser.canChooseDirectories = false
-        chooser.prompt = "读取布局"
+        chooser.prompt = L("editor.readLayout")
         chooser.begin { response in
             guard response == .OK, let selected = chooser.url else { return }
             guard selected.standardizedFileURL == model.layoutURL.standardizedFileURL else {
-                let issue = "请选择当前用户菜单栏目录中的 com.apple.MenuBar.plist。"
+                let issue = L("editor.selectComAppleMenuBarPlistInDetail")
                 if system { message = issue } else { shelfNotice = issue }
                 return
             }
@@ -242,15 +248,15 @@ struct MenuBarLayoutEditor: View {
 
     private func commit(_ action: Action) {
         guard !working, let baseline else { return }
-        guard model.layoutChangesAllowed else { message = "请等待当前菜单、采集或系统布局调整完成。"; return }
-        if action == .apply && systemListChanged { message = "图标已变化，请重新读取。"; return }
+        guard model.layoutChangesAllowed else { message = L("editor.waitForTheOpenMenuCapture"); return }
+        if action == .apply && systemListChanged { message = L("editor.theItemsChangedReloadTheLayout"); return }
         working = true
         Task { @MainActor in
             defer { working = false }
             do {
                 try await model.updateSystemLayout(action == .apply ? systemIDs : nil, expected: baseline)
                 readSystem()
-                if message == nil { message = "已读回并核对系统位置。部分图标会在下次显示时移动。" }
+                if message == nil { message = L("editor.systemPositionsVerifiedSomeIconsMay") }
             } catch {
                 canRestore = FileManager.default.fileExists(atPath: model.layoutService.backup.path)
                 message = error.localizedDescription

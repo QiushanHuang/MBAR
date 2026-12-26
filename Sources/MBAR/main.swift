@@ -28,7 +28,7 @@ if CommandLine.arguments.contains("--icon-settings-preview") || (Bundle.main.bun
 #endif
 
 if CommandLine.arguments.contains("--diagnostics") {
-    print("MBAR \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development")")
+    print("MBAR \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? L("diagnostics.development"))")
     print("macOS: \(ProcessInfo.processInfo.operatingSystemVersionString)")
     print("accessibility: \(AXIsProcessTrusted())")
     print("screenCapture: \(CGPreflightScreenCaptureAccess())")
@@ -47,7 +47,7 @@ if CommandLine.arguments.contains("--diagnostics") {
         }
         let deadline = Date().addingTimeInterval(10)
         while !finished && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
-        if !finished { print("enumeration timed out"); exit(2) }
+        if !finished { print(L("diagnostics.timeout")); exit(2) }
     }
     exit(0)
 }

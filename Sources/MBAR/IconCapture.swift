@@ -55,10 +55,10 @@ struct CapturedIcons {
                 }
             }
             if purpose == .snapshot { UserDefaults.standard.set(geometry, forKey: "lastCaptureGeometry") }
-            return CapturedIcons(images: output, failure: output.isEmpty && !items.isEmpty ? "系统没有返回可用图标快照，请刷新后重试。" : nil)
+            return CapturedIcons(images: output, failure: output.isEmpty && !items.isEmpty ? L("capture.noUsableIconWasCapturedRefresh") : nil)
           }
         } catch is CancellationError { return .init(images: [:], failure: nil) }
-        catch { return .init(images: [:], failure: "无法读取菜单栏快照：\(error.localizedDescription)", error: error) }
+        catch { return .init(images: [:], failure: L("capture.couldNotCaptureTheMenuBar", error.localizedDescription), error: error) }
     }
     private static func hasPixels(_ image: CGImage) -> Bool {
         var pixels = [UInt8](repeating: 0, count: 16 * 16 * 4)

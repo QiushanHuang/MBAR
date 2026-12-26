@@ -10,15 +10,30 @@ struct MenuItem: Equatable {
     let pid: pid_t
     let element: AXUIElement
     var frame: CGRect? // Quartz coordinates, refreshed before using.
+    var hostedOnly = false
 
     static func == (lhs: MenuItem, rhs: MenuItem) -> Bool {
         lhs.id == rhs.id && lhs.bundle == rhs.bundle && lhs.pid == rhs.pid && lhs.title == rhs.title
+            && lhs.hostedOnly == rhs.hostedOnly
             && lhs.name == rhs.name && lhs.frame == rhs.frame && CFEqual(lhs.element, rhs.element)
     }
 }
 struct MenuSnapshot {
     var items: [MenuItem]
     var error: String?
+
+    /// Hiding can remove the only host button for an app with no Extras bar.
+    /// Keep its settings row addressable while MBAR hides that exact process.
+    /// A retained reference cannot authorize a click or crop without fresh AX.
+    func retainingHosted(_ previous: [MenuItem], whileHidden: (MenuItem) -> Bool) -> [MenuItem] {
+        guard previous.contains(where: \.hostedOnly) else { return items }
+        let seen = Set(items.map(\.bundle))
+        let retained = previous.filter { $0.hostedOnly && !seen.contains($0.bundle) && whileHidden($0) }
+        guard !retained.isEmpty else { return items }
+        return (items + retained).sorted {
+            ShelfOrderKey(name: $0.name, id: $0.id) < ShelfOrderKey(name: $1.name, id: $1.id)
+        }
+    }
 }
 struct CaptureLayout {
     var items: [MenuItem]
@@ -33,7 +48,7 @@ private final class CaptureCancellation: @unchecked Sendable {
 }
 
 // All cross-process AX calls run on this serial background queue, never the UI thread.
-// The only mutable member (overflowLease) is accessed exclusively on queue.
+// Overflow ownership is accessed exclusively on queue.
 final class MenuDiscovery: @unchecked Sendable {
     private let queue = DispatchQueue(label: "local.qiushan.MBAR.accessibility", qos: .userInitiated)
     private var overflowLease = OverflowLease() // Confined to queue.
@@ -61,7 +76,9 @@ final class MenuDiscovery: @unchecked Sendable {
     }
     private static func extras(_ root: AXUIElement) -> [AXUIElement] {
         if let bar = attribute(root, kAXExtrasMenuBarAttribute), CFGetTypeID(bar) == AXUIElementGetTypeID() {
-            return children(bar as! AXUIElement)
+            let menuBar = bar as! AXUIElement
+            AXUIElementSetMessagingTimeout(menuBar, 0.15)
+            return children(menuBar)
         }
         return [] // Never confuse an application's File/Edit menu with status items.
     }
@@ -70,6 +87,43 @@ final class MenuDiscovery: @unchecked Sendable {
             if let value = read(key), !value.isEmpty { return value }
         }
         return fallback
+    }
+
+    static func liveTitle(of element: AXUIElement, fallback: String) -> String {
+        // Read the AX fields together. Only a recognized metric may replace
+        // the public title. Never echo arbitrary values or help text.
+        let names = [kAXTitleAttribute, kAXDescriptionAttribute, kAXIdentifierAttribute,
+                     kAXValueAttribute, kAXHelpAttribute]
+        var values: CFArray?
+        if AXUIElementCopyMultipleAttributeValues(element, names as CFArray, [], &values) == .success,
+           let fields = values as? [Any], fields.count == names.count {
+            let fieldsByName = Dictionary(uniqueKeysWithValues: zip(names, fields.map { item in
+                (item as? String) ?? (item as? NSAttributedString)?.string ?? ""
+            }))
+            return displayTitle(fallback: fallback, fields: fieldsByName)
+        }
+        return statusTitle(fallback: fallback) { attribute(element, $0) as? String }
+    }
+
+    static func displayTitle(fallback: String, fields: [String: String]) -> String {
+        let title = statusTitle(fallback: fallback) { fields[$0] }
+        let labels = [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXHelpAttribute]
+        for name in labels {
+            guard let value = fields[name] else { continue }
+            if !ShelfStatusText.metricLines(value).isEmpty { return value }
+        }
+        if let value = fields[kAXValueAttribute], value.utf8.count <= 24, value.contains("%") {
+            for name in [kAXTitleAttribute, kAXDescriptionAttribute] {
+                guard let label = fields[name], !label.isEmpty, label.utf8.count <= 36 else { continue }
+                let combined = label + " " + value
+                if !ShelfStatusText.metricLines(combined).isEmpty { return combined }
+            }
+        }
+        return title
+    }
+
+    static func itemID(bundle: String, pid: pid_t, index: Int, multipleProcesses: Bool) -> String {
+        multipleProcesses ? "\(bundle)#pid-\(pid)-\(index)" : "\(bundle)#\(index)"
     }
 
     func scan(completion: @escaping (MenuSnapshot) -> Void) {
@@ -81,43 +135,70 @@ final class MenuDiscovery: @unchecked Sendable {
     func scan(includeGeometry: Bool, completion: @escaping (MenuSnapshot) -> Void) {
         queue.async {
             guard AXIsProcessTrusted() else {
-                DispatchQueue.main.async { completion(MenuSnapshot(items: [], error: "请先在系统设置中允许 MBAR 使用辅助功能。")) }; return
+                DispatchQueue.main.async { completion(MenuSnapshot(items: [], error: L("discovery.allowMBARInSystemSettingsPrivacy"))) }; return
             }
-            let apps = NSWorkspace.shared.runningApplications
+            let apps = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated && $0.processIdentifier > 0 }
             var items: [MenuItem] = []
             var frames: [pid_t: [CGRect]] = [:]
-            // macOS 27 hosts status items in MenuBarAgent. Its groups supply actual on-screen geometry.
-            if includeGeometry, let agent = apps.first(where: { $0.bundleIdentifier == "com.apple.MenuBarAgent" }) {
+            var hosted: [pid_t: [AXUIElement]] = [:]
+            // Some status apps expose a hosted button without an Extras bar.
+            // Keep host children only as a fallback for those owners.
+            if let agent = apps.first(where: { $0.bundleIdentifier == "com.apple.MenuBarAgent" }) {
                 let root = AXUIElementCreateApplication(agent.processIdentifier)
                 AXUIElementSetMessagingTimeout(root, 0.2)
                 for window in Self.children(root) where Self.role(window) == kAXWindowRole {
                     for group in Self.children(window) {
-                        guard let rect = Self.frame(group), rect.width > 0, rect.height > 0 else { continue }
+                        AXUIElementSetMessagingTimeout(group, 0.2)
+                        let rect = includeGeometry ? Self.frame(group) : nil
                         for child in Self.children(group) {
                             var pid: pid_t = 0; AXUIElementGetPid(child, &pid)
-                            if pid != agent.processIdentifier && pid > 0 { frames[pid, default: []].append(rect) }
+                            guard pid != agent.processIdentifier, pid > 0 else { continue }
+                            if let rect, rect.width > 0, rect.height > 0 { frames[pid, default: []].append(rect) }
+                            if hosted[pid]?.contains(where: { CFEqual($0, child) }) != true {
+                                hosted[pid, default: []].append(child)
+                            }
                         }
                     }
                 }
             }
+            var discovered: [(app: NSRunningApplication, bundle: String, leaves: [AXUIElement], hostedOnly: Bool)] = []
             for app in apps {
                 guard let bundle = app.bundleIdentifier, bundle != Bundle.main.bundleIdentifier,
                       !bundle.hasPrefix("com.apple.") else { continue }
                 let root = AXUIElementCreateApplication(app.processIdentifier)
                 AXUIElementSetMessagingTimeout(root, 0.15)
                 let leaves = Self.extras(root)
-                for (index, leaf) in leaves.enumerated() {
-                    AXUIElementSetMessagingTimeout(leaf, 0.2)
-                    let title = Self.statusTitle(fallback: app.localizedName ?? bundle) {
-                        Self.attribute(leaf, $0) as? String
+                if !leaves.isEmpty {
+                    discovered.append((app, bundle, leaves, false))
+                } else if let candidates = hosted[app.processIdentifier] {
+                    let buttons = candidates.filter { element in
+                        AXUIElementSetMessagingTimeout(element, 0.15)
+                        guard [kAXButtonRole, kAXMenuBarItemRole].contains(Self.role(element)) else { return false }
+                        var actions: CFArray?
+                        return AXUIElementCopyActionNames(element, &actions) == .success
+                            && (actions as? [String])?.contains(kAXPressAction) == true
                     }
-                    // One item can have one group per screen. Multiple-item apps are disambiguated by AX action, not guessed coordinates.
-                    let frame = leaves.count == 1 ? frames[app.processIdentifier]?.first : nil
-                    items.append(MenuItem(id: "\(bundle)#\(index)", bundle: bundle, name: app.localizedName ?? bundle,
-                                          title: title, pid: app.processIdentifier, element: leaf, frame: frame))
+                    guard buttons.count == 1 else { continue }
+                    discovered.append((app, bundle, buttons, true))
                 }
             }
-            let result = MenuSnapshot(items: items.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, error: nil)
+            let counts = Dictionary(grouping: discovered, by: { $0.bundle }).mapValues(\.count)
+            for (app, bundle, leaves, hostedOnly) in discovered {
+                for (index, leaf) in leaves.enumerated() {
+                    AXUIElementSetMessagingTimeout(leaf, 0.2)
+                    let title = Self.liveTitle(of: leaf, fallback: app.localizedName ?? bundle)
+                    // One item can have one group per screen. Multiple-item apps are disambiguated by AX action, not guessed coordinates.
+                    let frame = leaves.count == 1 ? frames[app.processIdentifier]?.first : nil
+                    let id = Self.itemID(bundle: bundle, pid: app.processIdentifier, index: index,
+                                         multipleProcesses: counts[bundle] != 1)
+                    items.append(MenuItem(id: id, bundle: bundle, name: app.localizedName ?? bundle,
+                                          title: title, pid: app.processIdentifier, element: leaf, frame: frame,
+                                          hostedOnly: hostedOnly))
+                }
+            }
+            let result = MenuSnapshot(items: items.sorted {
+                ShelfOrderKey(name: $0.name, id: $0.id) < ShelfOrderKey(name: $1.name, id: $1.id)
+            }, error: nil)
             DispatchQueue.main.async { completion(result) }
         }
     }
@@ -143,7 +224,7 @@ final class MenuDiscovery: @unchecked Sendable {
             guard !cancellation.cancelled, NSRunningApplication(processIdentifier: $0.pid)?.bundleIdentifier == $0.bundle else { return false }
             let root = AXUIElementCreateApplication($0.pid); AXUIElementSetMessagingTimeout(root, 0.15)
             let leaves = extras(root)
-            return leaves.count == 1 && CFEqual(leaves[0], $0.element)
+            return $0.hostedOnly ? leaves.isEmpty : leaves.count == 1 && CFEqual(leaves[0], $0.element)
         }
         guard !eligible.isEmpty else { return [] }
         var results: [MenuItem] = []
@@ -265,9 +346,16 @@ final class MenuDiscovery: @unchecked Sendable {
         queue.async {
             // macOS 27 may report AXPress success for an off-screen status item
             // without opening its menu. Prefer a fresh, verified host position.
-            if let display = preferredDisplay, Self.clickHostedItem(item, right: right, display: display) {
+            let display = preferredDisplay ?? (item.hostedOnly ? CGDisplayBounds(CGMainDisplayID()) : nil)
+            if let display, Self.clickHostedItem(item, right: right, display: display) {
                 NSLog("MBAR native click sent %@", item.bundle)
                 DispatchQueue.main.async { completion(true, nil) }; return
+            }
+            if item.hostedOnly {
+                // A retained host button may have been replaced during hiding.
+                // Never invoke an old host reference after verification fails.
+                DispatchQueue.main.async { completion(false, NativeReadError.changed.localizedDescription) }
+                return
             }
             var actions: CFArray?
             AXUIElementCopyActionNames(item.element, &actions)
@@ -275,11 +363,11 @@ final class MenuDiscovery: @unchecked Sendable {
             let action = right ? kAXShowMenuAction : kAXPressAction
             NSLog("MBAR action %@ available=%@ requested=%@", item.bundle, available.joined(separator: ","), action)
             guard available.contains(action) else {
-                DispatchQueue.main.async { completion(false, right ? "这个图标没有暴露右键菜单操作；已临时显示，可在顶栏右键。" : "这个图标没有辅助功能点击接口；已临时显示，可在顶栏点击。") }; return
+                DispatchQueue.main.async { completion(false, right ? L("discovery.thisAppHasNoRightClick") : L("discovery.thisAppHasNoAccessibilityClick")) }; return
             }
             let result = AXUIElementPerformAction(item.element, action as CFString)
             NSLog("MBAR action result %@ code=%d", item.bundle, result.rawValue)
-            DispatchQueue.main.async { completion(result == .success, result == .success ? nil : "系统未能打开这个菜单（AX \(result.rawValue)）；图标已临时显示，可从顶栏操作。") }
+            DispatchQueue.main.async { completion(result == .success, result == .success ? nil : L("discovery.macosCouldNotOpenTheMenu", result.rawValue)) }
         }
     }
     private static func hostWindows(process: NSRunningApplication? = nil) -> [AXUIElement] {
@@ -292,20 +380,22 @@ final class MenuDiscovery: @unchecked Sendable {
         // Multiple buttons in one application cannot be mapped by PID alone.
         let root = AXUIElementCreateApplication(item.pid)
         AXUIElementSetMessagingTimeout(root, 0.2)
-        guard extras(root).count == 1 else { return nil }
+        let leaves = extras(root)
+        guard item.hostedOnly ? leaves.isEmpty : leaves.count == 1 && CFEqual(leaves[0], item.element) else { return nil }
         return hostedFrames([item], display: display)[item.id]
     }
     private static func hostedFrames(_ items: [MenuItem], display: CGRect) -> [String: CGRect] {
-        struct Group { let rect: CGRect; let owners: Set<pid_t> }
+        struct Group { let rect: CGRect; let owners: Set<pid_t>; let elements: [AXUIElement] }
         var samples: [pid_t: [HostedFrameSample]] = [:]
         let wanted = Set(items.map(\.pid))
         for window in hostWindows() {
             let groups: [Group] = children(window).compactMap { group in
                 guard let rect = frame(group), display.contains(rect), rect.height > 2, rect.width > 2 else { return nil }
-                let owners = Set(children(group).compactMap { child -> pid_t? in
+                let elements = children(group)
+                let owners = Set(elements.compactMap { child -> pid_t? in
                     var pid: pid_t = 0; AXUIElementGetPid(child, &pid); return pid > 0 ? pid : nil
                 })
-                return Group(rect: rect, owners: owners)
+                return Group(rect: rect, owners: owners, elements: elements)
             }
             for pid in wanted {
                 var candidates: [CGRect] = []
@@ -313,6 +403,10 @@ final class MenuDiscovery: @unchecked Sendable {
                     if !candidates.contains(group.rect) { candidates.append(group.rect) }
                 }
                 if candidates.count == 1, let rect = candidates.first {
+                    if let fallback = items.first(where: { $0.pid == pid && $0.hostedOnly }),
+                       !groups.contains(where: { group in
+                           group.rect == rect && group.elements.contains { CFEqual($0, fallback.element) }
+                       }) { continue }
                     samples[pid, default: []].append(.init(frame: rect, neighbours: groups.filter { !$0.owners.contains(pid) }.map(\.rect)))
                 }
             }

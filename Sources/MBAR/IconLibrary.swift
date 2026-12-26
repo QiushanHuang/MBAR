@@ -11,10 +11,23 @@ struct IconApplication {
     var bundle: String { identity.bundleID }
 }
 enum IconSourceState: String {
-    case idle = "等待识别", discovering = "正在寻找", verified = "已适配 · 静态", automatic = "自动匹配 · 静态"
-    case userSelected = "用户选择 · 静态", custom = "自定义 · 静态", needsSelection = "待选择"
-    case missing = "未找到", stale = "需要重新选择", multiple = "多个菜单项目暂不支持", failed = "读取失败"
-    case nativeSnapshot = "原生快照 · 静态"
+    case idle, discovering, verified, automatic, userSelected, custom, needsSelection, missing, stale, multiple, failed, nativeSnapshot
+    var title: String {
+        switch self {
+        case .idle: return L("library.waiting")
+        case .discovering: return L("library.searching")
+        case .verified: return L("library.builtInAdapterStatic")
+        case .automatic: return L("library.autoMatchedStatic")
+        case .userSelected: return L("library.manuallySelectedStatic")
+        case .custom: return L("library.customStatic")
+        case .needsSelection: return L("library.chooseAnIcon")
+        case .missing: return L("library.notFound")
+        case .stale: return L("library.chooseAgain")
+        case .multiple: return L("library.multipleItemsUnsupported")
+        case .failed: return L("library.couldNotLoad")
+        case .nativeSnapshot: return L("library.nativeSnapshotStatic")
+        }
+    }
 }
 struct IconEntry {
     var state: IconSourceState = .idle
@@ -67,9 +80,12 @@ private final class IconResourceWorker {
     init(directory: URL? = nil) {
         self.directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MBAR", isDirectory: true)
         do { store = try IconMappingStore(directory: self.directory) }
-        catch { storageError = "无法读取图标选择记录，原文件已保留：\(error.localizedDescription)" }
+        catch { storageError = L("library.couldNotReadSavedIconChoices", error.localizedDescription) }
     }
     func entry(_ bundle: String) -> IconEntry { entries[bundle] ?? IconEntry() }
+    // Refresh source descriptions lazily on the next open. Keep images,
+    // overrides and undo records intact when only the interface changed.
+    func invalidateLocalizedMetadata() { stamps.removeAll() }
     func savedMapping(for item: MenuItem) -> IconMapping? {
         guard let app = apps[item.bundle], app.pid == item.pid else { return nil }
         return store?.mapping(for: app.identity.key)
@@ -85,7 +101,7 @@ private final class IconResourceWorker {
         guard let app = apps[bundle], let mapping = store?.mapping(for: app.identity.key) else { return false }
         return mapping.origin != .automatic
     }
-    func reconcile(_ items: [MenuItem], priority: Set<String>) {
+    func reconcile(_ items: [MenuItem], priority: Set<String>, force: Bool = false) {
         let grouped = Dictionary(grouping: items, by: \.bundle)
         for bundle in Array(apps.keys) where grouped[bundle] == nil { remove(bundle) }
         for bundle in grouped.keys.sorted(by: { priority.contains($0) == priority.contains($1) ? $0 < $1 : priority.contains($0) }) {
@@ -95,7 +111,8 @@ private final class IconResourceWorker {
             let identity = IconAppIdentity(bundleID: bundle, path: url.resolvingSymlinksInPath().path,
                 version: appBundle.infoDictionary?["CFBundleVersion"] as? String ?? "",
                 shortVersion: appBundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
-            request(IconApplication(identity: identity, resources: resources, pid: item.pid, itemCount: group.count, item: item))
+            request(IconApplication(identity: identity, resources: resources, pid: item.pid, itemCount: group.count, item: item),
+                    force: force, includeCandidates: force && entry(bundle).scanned)
         }
     }
     private func stamp(_ app: IconApplication) -> String {
@@ -110,9 +127,10 @@ private final class IconResourceWorker {
             return metadata(root.appendingPathComponent($0.locator.resourcePath))
         } ?? ""
         let liveTitle = app.bundle == ShelfStatusText.bundleID ? app.item?.title ?? "" : ""
-        return "\(app.identity.key):\(app.identity.version):\(app.identity.shortVersion):\(app.pid):\(app.itemCount):\(metadata(app.resources)):\(resourceStamp):\(liveTitle)"
+        return "\(AppLanguage.current.rawValue):\(app.identity.key):\(app.identity.version):\(app.identity.shortVersion):\(app.pid):\(app.itemCount):\(metadata(app.resources)):\(resourceStamp):\(liveTitle)"
     }
     func request(_ app: IconApplication, force: Bool = false, includeCandidates: Bool = false) {
+        let prior = apps[app.bundle]
         apps[app.bundle] = app
         let currentStamp = stamp(app)
         if !force, stamps[app.bundle] == currentStamp {
@@ -123,21 +141,31 @@ private final class IconResourceWorker {
         let token = gate.begin(app.bundle)
         let cancellation = IconCancellation(); cancellations[app.bundle] = cancellation
         let previous = entry(app.bundle)
-        if includeCandidates && !force && previous.image != nil {
+        if app.itemCount == 1, previous.image != nil,
+           prior?.identity == app.identity, prior?.pid == app.pid,
+           (includeCandidates || force), previous.mapping == store?.mapping(for: app.identity.key) {
+            // Keep the last valid image visible while an explicit scan runs.
             entries[app.bundle]?.scanning = true
         } else {
             entries[app.bundle] = IconEntry(state: app.itemCount == 1 ? .discovering : .multiple, scanning: app.itemCount == 1)
         }
         onChange?()
-        guard app.itemCount == 1 else { return }
+        guard app.itemCount == 1 else { cancellations.removeValue(forKey: app.bundle); return }
         tasks[app.bundle] = Task { [weak self] in
             guard let self else { return }
-            let loaded = await self.resolve(app, cancellation: cancellation, includeCandidates: includeCandidates)
+            let loaded = await self.resolve(app, cancellation: cancellation, includeCandidates: includeCandidates,
+                                            rescanAutomatic: force)
             guard self.gate.accepts(app.bundle, token: token), !Task.isCancelled, !cancellation.cancelled else { return }
             var final = loaded
-            if let mapping = final.mapping, mapping.origin == .automatic {
+            let saved = self.store?.mapping(for: app.identity.key)
+            if let mapping = final.mapping, mapping.origin == .automatic, saved != mapping {
                 do { try self.store?.set(mapping, for: app.identity.key, userInitiated: false) }
-                catch { final.message += " 自动匹配可用，但缓存保存失败：\(error.localizedDescription)" }
+                catch { final.message += L("library.autoMatchIsAvailableButThe", error.localizedDescription) }
+            } else if force, saved?.origin == .automatic, final.complete, final.image == nil {
+                // A new competing variant invalidates yesterday's automatic pick.
+                // Do not let a restart silently resurrect it or disturb manual choices.
+                do { try self.store?.set(nil, for: app.identity.key, userInitiated: false) }
+                catch { final.message += L("scan.couldNotClear", error.localizedDescription) }
             }
             self.entries[app.bundle] = final
             self.stamps[app.bundle] = self.stamp(app)
@@ -145,7 +173,8 @@ private final class IconResourceWorker {
             self.onChange?()
         }
     }
-    private func resolve(_ app: IconApplication, cancellation: IconCancellation, includeCandidates: Bool, ignoringOverride: Bool = false) async -> IconEntry {
+    private func resolve(_ app: IconApplication, cancellation: IconCancellation, includeCandidates: Bool,
+                         ignoringOverride: Bool = false, rescanAutomatic: Bool = false) async -> IconEntry {
         var output = IconEntry()
         let mapping = ignoringOverride ? nil : store?.mapping(for: app.identity.key)
         let imports = self.imports
@@ -175,39 +204,45 @@ private final class IconResourceWorker {
             case .automatic: state = .automatic
             }
             return IconEntry(state: state, image: Self.image(decoded.png, mode: mapping.mode, pointSize: mapping.pointSize ?? decoded.resourcePointSize),
-                source: mapping.origin == .nativeSnapshot ? "原生菜单栏快照（\(mapping.selectedAt.formatted())）" : mapping.locator.label, mapping: mapping)
+                source: mapping.origin == .nativeSnapshot ? L("library.nativeMenuBarSnapshot0", mapping.selectedAt.formatted(Date.FormatStyle().locale(AppLanguage.locale))) : mapping.locator.label, mapping: mapping)
         }
         if let mapping, mapping.origin != .automatic {
             if let restored = await load(mapping) { output = restored }
-            else { output = IconEntry(state: .stale, message: "原来选择的图像已变化或无法读取，请重新选择。", mapping: mapping) }
+            else { output = IconEntry(state: .stale, message: L("library.theSelectedImageChangedOrCould"), mapping: mapping) }
         } else {
             if let item = app.item, !cancellation.cancelled {
                 let loaded = await VerifiedMenuIconSource().load([item])
                 if let image = loaded.images[item.id] {
-                    output = IconEntry(state: .verified, image: image, source: loaded.sources[item.id] ?? "已验证的应用适配")
+                    output = IconEntry(state: .verified, image: image, source: loaded.sources[item.id] ?? L("library.verifiedAppAdapter"))
                     if item.bundle == ShelfStatusText.bundleID {
                         output.statusGlyph = image
                         let lines = ShelfStatusText.rateLines(item.title)
                         if !lines.isEmpty {
                             output.image = ShelfStatusText.render(image, lines: lines)
-                            output.source += "；网速取自上次扫描"
+                            output.source += L("library.speedFromLastScan")
                         }
                     }
                 }
             }
-            if output.image == nil, let mapping, let restored = await load(mapping) { output = restored }
+            if !rescanAutomatic, output.image == nil, let mapping, let restored = await load(mapping) { output = restored }
         }
         guard !cancellation.cancelled else { return output }
         if output.image != nil && !includeCandidates { return output }
         let scan = await worker.run(priority: includeCandidates) { IconResourceDiscovery.scan(resources: app.resources, cancelled: { cancellation.cancelled }) }
+        // An interrupted scan cannot establish a new winner. In that case only
+        // keep a previously verified image whose bytes still validate.
+        if rescanAutomatic, !scan.complete, output.image == nil, let mapping, mapping.origin == .automatic,
+           let restored = await load(mapping) { output = restored }
         output.candidates = Self.groupedCandidates(scan.candidates)
         output.scanned = true; output.complete = scan.complete
-        let issues = scan.issues.joined(separator: "；")
-        if !issues.isEmpty { output.message += (output.message.isEmpty ? "" : "\n") + issues + "。可选择已找到的图标或重新扫描。" }
+        let issues = scan.issues.joined(separator: L("punctuation.separator"))
+        if !issues.isEmpty { output.message += (output.message.isEmpty ? "" : "\n") + issues + L("library.chooseAnAvailableIconOrScan") }
         if output.image == nil && output.state != .stale {
             if let index = IconRanker.automaticIndex(scan.candidates.map(\.evidence), complete: scan.complete, itemCount: app.itemCount) {
                 let candidate = scan.candidates[index]
-                let selected = IconMapping(identity: app.identity, locator: candidate.locator, digest: candidate.evidence.digest, mode: candidate.suggestedMode, origin: .automatic, sourceRevision: candidate.sourceRevision, pointSize: candidate.image.resourcePointSize)
+                var selected = IconMapping(identity: app.identity, locator: candidate.locator, digest: candidate.evidence.digest, mode: candidate.suggestedMode, origin: .automatic, sourceRevision: candidate.sourceRevision, pointSize: candidate.image.resourcePointSize)
+                if let mapping, mapping.origin == .automatic { selected.selectedAt = mapping.selectedAt }
+                if selected != mapping { selected.selectedAt = Date() }
                 output.image = Self.image(candidate.image.png, mode: selected.mode, pointSize: candidate.image.resourcePointSize)
                 output.source = candidate.locator.label; output.state = .automatic; output.mapping = selected
             } else { output.state = scan.candidates.isEmpty ? .missing : .needsSelection }
@@ -243,15 +278,15 @@ private final class IconResourceWorker {
         request(app, force: force || tasks[bundle] != nil, includeCandidates: true)
     }
     func fallbackDescription(_ bundle: String) async -> String {
-        guard let app = apps[bundle] else { return "应用已退出，恢复后将在再次运行时重新匹配。" }
+        guard let app = apps[bundle] else { return L("library.thisAppHasQuitAutomaticMatching") }
         let fallback = await resolve(app, cancellation: IconCancellation(), includeCandidates: false, ignoringOverride: true)
-        if fallback.image != nil { return "将回退到\(fallback.state.rawValue)：\(fallback.source)。" }
-        return "将回退到“\(fallback.state.rawValue)”，保留图标设置入口。"
+        if fallback.image != nil { return L("library.restores01", fallback.state.title, fallback.source) }
+        return L("library.restores0YouCanStillChoose", fallback.state.title)
     }
     func stopScan(_ bundle: String) {
         cancel(bundle)
         var current = entry(bundle); current.scanning = false
-        if current.state == .discovering { current.state = .idle; current.message = "扫描已取消，可重新扫描。" }
+        if current.state == .discovering { current.state = .idle; current.message = L("library.scanCanceledYouCanScanAgain") }
         entries[bundle] = current; stamps.removeValue(forKey: bundle); onChange?()
     }
     func choose(_ candidate: IconCandidate, mode: IconDisplayMode, bundle: String) async throws {
@@ -264,7 +299,7 @@ private final class IconResourceWorker {
             (IconResourceDiscovery.read(candidate.locator, resources: app.resources, imports: imports).map { IconDigest.sha256($0) == candidate.evidence.digest } ?? false)
         }
         guard gate.accepts(bundle, token: token), apps[bundle]?.identity == app.identity else { throw CancellationError() }
-        guard valid else { throw NSError(domain: "MBAR", code: 1, userInfo: [NSLocalizedDescriptionKey: "候选资源已变化，请重新扫描后选择。"] ) }
+        guard valid else { throw NSError(domain: "MBAR", code: 1, userInfo: [NSLocalizedDescriptionKey: L("library.theResourceChangedScanAgainBefore")] ) }
         let mapping = IconMapping(identity: app.identity, locator: candidate.locator, digest: candidate.evidence.digest, mode: mode, origin: .userSelected, sourceRevision: candidate.sourceRevision, pointSize: candidate.image.resourcePointSize)
         try save(mapping, app: app)
     }
@@ -275,7 +310,7 @@ private final class IconResourceWorker {
                   let data = try? Data(contentsOf: url) else { return nil }
             return IconImageDecoder.decode(data, path: url.lastPathComponent)
         }
-        guard let decoded else { throw NSError(domain: "MBAR", code: 2, userInfo: [NSLocalizedDescriptionKey: "无法读取图片：请使用不超过 8 MiB、16 MP 的 PNG、TIFF 或 JPEG。"] ) }
+        guard let decoded else { throw NSError(domain: "MBAR", code: 2, userInfo: [NSLocalizedDescriptionKey: L("library.useAPNGTIFFOrJPEG")] ) }
         return decoded
     }
     func saveImport(_ decoded: IconDecodedImage, mode: IconDisplayMode, bundle: String) throws {
@@ -295,7 +330,7 @@ private final class IconResourceWorker {
     }
     func saveNative(_ preview: NativeIconPreview, mode: IconDisplayMode, bundle: String) throws {
         guard let app = apps[bundle], app.itemCount == 1, app.identity == preview.identity, app.pid == preview.pid, store != nil else {
-            throw NSError(domain: "MBAR.NativeIcon", code: 2, userInfo: [NSLocalizedDescriptionKey: "应用已变化，请重新读取原生图标。"])
+            throw NSError(domain: "MBAR.NativeIcon", code: 2, userInfo: [NSLocalizedDescriptionKey: L("library.theAppChangedCaptureItsNative")])
         }
         let data = preview.prepared.image.png, digest = IconDigest.sha256(data), filename = digest + ".png"
         try FileManager.default.createDirectory(at: imports, withIntermediateDirectories: true)

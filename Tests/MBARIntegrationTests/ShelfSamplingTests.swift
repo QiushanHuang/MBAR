@@ -111,7 +111,7 @@ final class ShelfSamplingTests: XCTestCase {
         let captured = try XCTUnwrap(model.shelfImage(for: items[1]))
         await fulfillment(of: [resumed], timeout: 3)
         XCTAssertTrue(model.shelfImage(for: items[1]) === captured)
-        XCTAssertTrue(model.shelfIconDescription(for: items[1]).contains("快照"))
+        XCTAssertTrue(model.shelfIconDescription(for: items[1]).contains(AppLanguage.current == .english ? "snapshot" : "快照"))
         let count = requests.count
         refresh(items[0], { false })
         model.shelfVisible = { false }

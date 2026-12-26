@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.4](docs/releases/v0.8.4.md#english) — 2026-12-26
+
+Build 33 · English and Simplified Chinese throughout the app. Switch with the globe in Settings or the menu bar arrow. Saved names and recipe fields keep their original values.
+
+- **Discovery and live icons.** ⌘R refreshes automatic artwork and queues a follow-up during a scan. Manual choices survive. Snapshot and live capture retry failed items on other displays with fresh identity and position checks. Eligible apps can opt into **Live on Open**.
+- **Icon Studio.** Added a personal library, 18 built-in designs, eight editable AI briefs, a drawing canvas with per-state accents and undo, a sixth example and a Chinese edition of the copyable Skill. Existing recipes still load.
+- **Spacing.** Separate or link the shelf and menu bar from 0 to 24 pt. Applying system preferences requires confirmation. Restore recovers the original pair. Compatible apps adopt the change at launch. System items keep their spacing.
+
+[Guide](README.md#english) · [Icon Studio](docs/icon-studio.md#english) · [Release notes](docs/releases/v0.8.4.md#english)
+
 ## [0.8.3](docs/releases/v0.8.3.md#english) — 2026-12-26
 
 Build 32 combines Icon Studio with the permission assistant and settings refinements from local builds 30 and 31.
@@ -123,6 +133,16 @@ artwork, limited adapters and physical-display compatibility limits are document
 in the README. Local prototype versions before 0.4.0 were not GitHub releases.
 
 ## 中文
+
+### [0.8.4](docs/releases/v0.8.4.md#中文) — 2026-12-26
+
+构建 33 · 应用内支持简体中文和英文，可在设置底部或菜单栏右键菜单中切换。自定义名称和图标方案字段保持原值。
+
+- **识别与实时图标。** ⌘R 重新扫描自动匹配的资源。连续刷新会安排下一轮，保留手动选择。快照和实时读取可跨屏重试，每块屏幕独立检查图标身份与位置。符合条件的项目可以单独启用「打开时显示并刷新」。
+- **图标工坊。** 增加个人图标库、18 个交互预设、8 种可填写的提示词模板、带撤销和分状态点缀的绘图画布、第 6 个示例与可复制的中文 Skill。兼容旧方案。
+- **图标间距。** 下拉栏与菜单栏可分开调整或联动，范围为 0–24 点。写入系统设置前需单独确认，支持还原原有的两项偏好。兼容应用重新打开后生效，系统项目保留原有间距。
+
+[使用指南](README.md#中文) · [图标工坊](docs/icon-studio.md#中文) · [更新说明](docs/releases/v0.8.4.md#中文)
 
 ### [0.8.3](docs/releases/v0.8.3.md#中文) — 2026-12-26
 

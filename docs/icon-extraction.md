@@ -1,8 +1,28 @@
-# 图标提取方法与边界
+# Icon sources and live readings · 图标提取方法与边界
+
+[English](#english) · [中文](#中文) · [README](../README.md)
+
+## English
+
+MBAR discovers accessibility items, then resolves their artwork separately. On macOS 27, a readable button can still have no pixels of its own while hidden. The shelf uses manual choices, known adapters, ranked local resources and optional native captures. It does not execute other apps’ code or pass off a generic application logo as the menu icon.
+
+- **Refresh.** In Menu Bar Apps, ⌘R requests fresh discovery and a new lookup for automatic matches. Another request during a scan queues a follow-up pass. Ambiguous candidates require a choice. Manually assigned images are preserved.
+- **Visible items.** Native snapshots and live refresh try the active display first, then retry missing items on other displays. Each display needs its own matching process, Accessibility element and rectangle before and after capture. A faded or obstructed crop may fail. A rejected crop from one display cannot overwrite a successful one.
+- **Hidden items.** Passive refresh leaves visibility unchanged. Opt into **Live on Open** for an eligible single-item app to let it appear in the menu bar while the shelf is open. This requires Screen Recording for native pixels. Closing the shelf or losing authorization ends that temporary visibility. Always-hidden apps are excluded.
+- **No live pixels.** Some apps expose a current percentage or transfer rate through Accessibility. Others need a saved icon or a design from [Icon Studio](icon-studio.md#english). A static snapshot alone cannot track app state.
+
+## 中文
+
+### 0.8.4 的重扫与多屏读取
+
+- 在「菜单栏应用」按 ⌘R 会重新发现应用并重查自动匹配的图标资源。扫描中再次刷新会排入下一轮。保留手动选择，候选有歧义时由用户决定。
+- 单项快照和实时读取优先尝试活跃屏幕，只将未读到的项目交给其他显示器重试。每块屏幕分别核验进程、辅助功能元素和位置，避免沿用另一块屏幕的坐标。
+- 常规刷新保持原有显隐状态。对符合条件的单项应用，可在「收入下拉栏」后单独确认「打开时显示并刷新」。展开时该项也会暂时出现在原生菜单栏，收起或拒绝屏幕录制后恢复。手选图标、自定义图片、独立工坊图形优先。「始终隐藏」不参与。
+- 一次 macOS 27.0.1 四屏测试中，非活跃菜单栏淡化导致主屏 4 个可见样本全部未通过图像质量检查。按屏重试后，连续两轮均接受 4 项，其中 1 项在两秒后读到变化。样本限于当时可见的图标，无法推断所有应用的识别率。
 
 MBAR 优先使用本地资源或用户选择的图片。原生快照与实时图像刷新需要屏幕录制权限。静态资源与单项快照从 0.5.0 起提供，定期刷新从 0.7.0 起提供。
 
-## 0.8.3 的图形和状态
+### 0.8.3 的图形和状态
 
 图标工坊保留原有的来源记录。方案可以引用原图，也可以用符号或路径独立绘制。完全使用新图形时，MBAR 不再为这项图像做原生轮询。KeepingYouAwake 可以通过专门的只读适配判断开关。通用的本地切换只记录转发操作，不能推断目标应用的内部状态。[工坊与信号说明](icon-studio.md#中文)
 
@@ -10,7 +30,7 @@ MBAR 优先使用本地资源或用户选择的图片。原生快照与实时图
 
 - **单项读取**。菜单栏中已可见的图标可直接预览。启用隐藏后，已收纳的单项可用「临时显示并读取」。MBAR 只在这次操作期间临时显示目标应用，读完恢复隐藏，用户确认后才保存。
 - **批量补全**。「补全图标…」默认勾选符合条件且没有手动覆盖的缺失项。核对列表后点「读取并保存」，每项独立读取，自动保存合格快照。停止时保留已保存项。「始终隐藏」和多项目应用不会进入补全列表。
-- **被动刷新**。下拉栏打开且启用「刷新可见的原生图标」时，MBAR 在同一显示器上按目标图标的横向范围合并采样。不会为了定期刷新而展开隐藏项目。原生菜单关闭时，若下拉栏仍开着，会尝试在图标重新隐藏前保存本次会话的最后一帧。收起后清空。
+- **被动刷新**。下拉栏打开且启用「刷新可见的原生图标」时，MBAR 在每块显示器上按目标图标的横向范围合并采样。除单独确认「打开时显示并刷新」的应用，常规刷新不会主动显示隐藏项目。原生菜单关闭时，若下拉栏仍开着，会尝试在图标重新隐藏前保存本次会话的最后一帧。收起后清空。
 
 ## macOS 27 上哪些图标能更新
 
@@ -24,7 +44,7 @@ MBAR 优先使用本地资源或用户选择的图片。原生快照与实时图
 
 AppKit 的 `NSStatusItem.button` 从应用持有的状态项目访问按钮。此次在 Apple 文档及下列实现中，未找到通用的跨进程接口，可以直接得到另一应用持续隐藏项目的实时图像。ScreenCaptureKit 允许包含菜单栏画面，读取到的内容取决于系统实际绘制的项目。[Apple NSStatusItem.button](https://developer.apple.com/documentation/appkit/nsstatusitem/button) · [Apple SCContentFilter.includeMenuBar](https://developer.apple.com/documentation/screencapturekit/sccontentfilter/includemenubar)
 
-Thaw 在项目临时可见时取得图像，并处理打开菜单造成的高亮。baaar 会临时显示一批隐藏项目并截图缓存。MBAR 的定期刷新保持原有显示方式。手动发起的单项读取和批量补全可以临时显示收纳项。[Thaw 缓存逻辑](https://github.com/thaw-app/Thaw/blob/8b34c731f9abb02dd0f9092e14327178d30f5e6a/Thaw/Items/Capture/ConcealedCapturePersistence.swift) · [baaar 的实现说明](https://github.com/bylaaabs/baaar/blob/fcecf22d75a5fd88963c3cb3fc71a5d2a852cd7f/README.md#how-it-works) · [Clash 网速标题实现](https://github.com/clash-verge-rev/clash-verge-rev/blob/3f7af9ab022d04ebc45d96b56b58cd67e90fe90d/src-tauri/src/utils/tray_speed.rs)
+Thaw 在项目临时可见时取得图像，并处理打开菜单造成的高亮。baaar 会临时显示一批隐藏项目并截图缓存。MBAR 的被动刷新保持原有显示方式。手动发起的单项读取和批量补全可以临时显示收纳项。[Thaw 缓存逻辑](https://github.com/thaw-app/Thaw/blob/8b34c731f9abb02dd0f9092e14327178d30f5e6a/Thaw/Items/Capture/ConcealedCapturePersistence.swift) · [baaar 的实现说明](https://github.com/bylaaabs/baaar/blob/fcecf22d75a5fd88963c3cb3fc71a5d2a852cd7f/README.md#how-it-works) · [Clash 网速标题实现](https://github.com/clash-verge-rev/clash-verge-rev/blob/3f7af9ab022d04ebc45d96b56b58cd67e90fe90d/src-tauri/src/utils/tray_speed.rs)
 
 可用 `MBAR_SHELF_PROBE_BUNDLES` 指定当前主屏上自然可见的应用，运行 `swift test --filter ShelfSamplingTests.testOpenShelfPollsVisibleItemsAndReleasesFramesOnClose`，检查成功轮数、不同图像数及关闭后的清理。
 

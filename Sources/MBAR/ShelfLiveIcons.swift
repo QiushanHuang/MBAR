@@ -8,6 +8,14 @@ struct ShelfLiveImage: Equatable {
     let pid: pid_t
     let element: AXUIElement
     var source: String
+    var localizedSource: String {
+        for key in ["live.native", "live.closeSnapshot", "live.recentSnapshot", "live.clashSpeed", "status.liveReadingViaAccessibility"] {
+            if source == AppLanguage.english.text(key) || source == AppLanguage.simplifiedChinese.text(key) {
+                return L(key)
+            }
+        }
+        return source
+    }
     let value: String?
     let bitmap: NativeIconBitmap?
     let statusGlyph: NSImage?
@@ -34,7 +42,7 @@ struct ShelfLiveImage: Equatable {
 
     @MainActor static func native(_ bitmap: NativeIconBitmap, mode: IconDisplayMode,
                                   item: MenuItem, previous: Self?) -> Self {
-        let source = "可见原生图标 · 定期刷新"
+        let source = L("live.native")
         if var previous, previous.belongs(to: item), previous.image.isTemplate == (mode == .template),
            previous.bitmap == bitmap {
             previous.source = source
@@ -55,10 +63,18 @@ struct ShelfLiveImage: Equatable {
     typealias Sample = @MainActor ([MenuItem], CGRect) async throws -> NativeIconBatch
     private let sample: Sample
     private let statusText: ShelfStatusText
+    private let prepareAccess: @MainActor () async throws -> Void
+    private var attemptedReveal = false
     private var lastOpened: [String: ShelfLiveImage] = [:]
 
-    init(statusText: ShelfStatusText? = nil, sample: Sample? = nil) {
+    convenience init(statusText: ShelfStatusText? = nil, sample: Sample? = nil) {
+        self.init(statusText: statusText, prepareAccess: NativeIconCapture.prepareAccess, sample: sample)
+    }
+
+    init(statusText: ShelfStatusText? = nil, prepareAccess: @escaping @MainActor () async throws -> Void,
+         sample: Sample?) {
         self.statusText = statusText ?? ShelfStatusText()
+        self.prepareAccess = prepareAccess
         self.sample = sample ?? Self.nativeSampler()
     }
 
@@ -66,9 +82,7 @@ struct ShelfLiveImage: Equatable {
         // Passive AX reads must not queue ahead of an explicit menu click.
         let discovery = MenuDiscovery()
         return { items, display in
-            try await NativeIconCapture.sample(items, frames: {
-                await discovery.visibleFrames($0, display: display)
-            }, capture: { await IconCapture().capture($0, purpose: .live) })
+            try await NativeIconCapture.readVisible(items, discovery: discovery, preferredDisplay: display, purpose: .live)
         }
     }
 
@@ -76,8 +90,10 @@ struct ShelfLiveImage: Equatable {
         session += 1
         task?.cancel()
         task = nil
+        attemptedReveal = false
         lastOpened.removeAll()
         model.onShelfMenuClosed = nil
+        model.setLiveSessionAuthorized(false)
         model.replaceLiveImages([:])
     }
 
@@ -96,7 +112,7 @@ struct ShelfLiveImage: Equatable {
                     let samples = await self.readNative([item], model: model, display: display)
                     guard !Task.isCancelled else { return }
                     if stillClosed(), self.canRefresh(item, in: model), var snapshot = samples[item.id] {
-                        snapshot.source = "菜单关闭时的原生快照"
+                        snapshot.source = L("live.closeSnapshot")
                         self.lastOpened[item.id] = snapshot
                         if model.liveImages[item.id] != snapshot {
                             var updated = model.liveImages
@@ -134,22 +150,50 @@ struct ShelfLiveImage: Equatable {
                 let mode = mapping?.origin == .nativeSnapshot ? mapping?.mode ?? prepared.mode : prepared.mode
                 samples[item.id] = .native(prepared, mode: mode, item: item, previous: model.liveImages[item.id])
             }
-            if model.shelfLiveNotice != nil { model.shelfLiveNotice = nil }
+            let notice = captures.failure
+            if model.shelfLiveNotice != notice { model.shelfLiveNotice = notice }
             return samples
         } catch {
             guard !Task.isCancelled else { return [:] }
-            let denied = ScreenCaptureAccess.isPermissionDenied(error)
-            if model.shelfLivePermissionDenied != denied { model.shelfLivePermissionDenied = denied }
-            let notice = denied
-                ? "请允许屏幕录制，然后重新打开下拉栏以刷新原生图标。"
-                : "原生图标读取失败，稍后自动重试。"
-            if model.shelfLiveNotice != notice { model.shelfLiveNotice = notice }
+            recordFailure(error, model: model)
             return [:]
         }
     }
 
+    private func recordFailure(_ error: Error, model: AppModel) {
+        let denied = ScreenCaptureAccess.isPermissionDenied(error)
+        if model.shelfLivePermissionDenied != denied { model.shelfLivePermissionDenied = denied }
+        if denied { model.setLiveSessionAuthorized(false) }
+        let notice = denied
+            ? L("live.allowScreenRecordingThenReopenThe")
+            : L("live.couldNotRefreshNativeIconsMBAR")
+        if model.shelfLiveNotice != notice { model.shelfLiveNotice = notice }
+    }
+
     private func poll(model: AppModel, display: CGRect) async {
+        var settlingRetries = 2
         while !Task.isCancelled && model.shelfLiveIcons && model.shelfVisible?() == true {
+            // The user can open an empty, cached shelf while AX discovery is
+            // in progress. Ask only when the requested app actually arrives.
+            if !attemptedReveal, !model.shelfLivePermissionDenied, model.hideRequested,
+               model.collected.contains(where: {
+                   model.liveRevealBundles.contains($0.bundle) && model.shelfLiveEligible($0)
+               }) {
+                do {
+                    try await prepareAccess()
+                    guard !Task.isCancelled, model.shelfVisible?() == true else { return }
+                    attemptedReveal = true
+                    model.setLiveSessionAuthorized(true)
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    attemptedReveal = true
+                    recordFailure(error, model: model)
+                }
+            }
+            if !model.liveRevealTargets.isEmpty, model.phase == .activating {
+                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+                continue
+            }
             let items = model.collected.filter(model.shelfLiveEligible)
             let native = model.shelfLivePermissionDenied ? [] : items.filter { !model.hiding.isConfirmedHidden($0.bundle) }
             if native.isEmpty && !items.contains(where: { ShelfStatusText.canRead($0, library: model.iconLibrary) }) {
@@ -157,7 +201,8 @@ struct ShelfLiveImage: Equatable {
                 // category, app, icon or visibility change instead of a timer.
                 publish([:], current: items, model: model)
                 if !model.shelfLivePermissionDenied && model.shelfLiveNotice != nil { model.shelfLiveNotice = nil }
-                let changes = Publishers.Merge5(
+                let changes = Publishers.Merge6(
+                    model.$liveRevealBundles.dropFirst().map { _ in () },
                     model.$iconRecipes.dropFirst().map { _ in () },
                     model.$items.dropFirst().map { _ in () },
                     model.$policy.dropFirst().map { _ in () },
@@ -165,6 +210,7 @@ struct ShelfLiveImage: Equatable {
                     model.iconLibrary.objectWillChange
                 )
                 for await _ in changes.values { break }
+                settlingRetries = 2
                 continue
             }
             var samples = await readNative(native, model: model, display: display)
@@ -177,8 +223,13 @@ struct ShelfLiveImage: Equatable {
             publish(samples, current: model.collected.filter(model.shelfLiveEligible), model: model)
             if !native.isEmpty && model.shelfLivePermissionDenied
                 && !remaining.contains(where: { ShelfStatusText.canRead($0, library: model.iconLibrary) }) { continue }
-            do { try await Task.sleep(for: samples.isEmpty ? .seconds(5) : .seconds(2)) }
-            catch { return }
+            // The compositor can still be reflowing as the first AX frames
+            // arrive. Retry only the opening transition, never a denied read.
+            let settling = settlingRetries > 0 && !model.shelfLivePermissionDenied
+                && native.contains { samples[$0.id] == nil }
+            if settling { settlingRetries -= 1 } else { settlingRetries = 0 }
+            let delay: Duration = settling ? .milliseconds(350) : (samples.isEmpty ? .seconds(5) : .seconds(2))
+            do { try await Task.sleep(for: delay) } catch { return }
         }
     }
 
@@ -195,7 +246,7 @@ struct ShelfLiveImage: Equatable {
             guard var sample = samples[id], sample.belongs(to: item) else { continue }
             result[id] = sample
             if retained[id] != nil, sample.bitmap != nil {
-                sample.source = "最近可见的原生快照"
+                sample.source = L("live.recentSnapshot")
                 retained[id] = sample
             }
         }

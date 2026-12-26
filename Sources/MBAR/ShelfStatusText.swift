@@ -1,9 +1,10 @@
+import MBARCore
 import AppKit
 import ApplicationServices
 
 @MainActor final class ShelfStatusText {
     static let bundleID = "io.github.clash-verge-rev.clash-verge-rev"
-    static let sourceDescription = "Clash Verge Rev · 辅助功能实时网速"
+    static var sourceDescription: String { L("live.clashSpeed") }
 
     private let readTitle: @MainActor (MenuItem) async -> String?
 
@@ -35,8 +36,8 @@ import ApplicationServices
                   library.verifiedStatusGlyph(for: item) === glyph else { continue }
             let lines = glyph == nil ? Self.metricLines(title) : Self.rateLines(title)
             guard !lines.isEmpty else { continue }
-            let source = glyph == nil ? "辅助功能实时读数" : Self.sourceDescription
-            let value = lines.joined(separator: "，")
+            let source = glyph == nil ? L("status.liveReadingViaAccessibility") : Self.sourceDescription
+            let value = lines.joined(separator: L("punctuation.comma"))
             if let last = previous[item.id], last.belongs(to: item), last.statusGlyph === glyph,
                last.source == source, last.value == value {
                 result[item.id] = last
@@ -48,17 +49,17 @@ import ApplicationServices
         return result
     }
 
-    private static let ratePattern = #"^(?:[↑↓⬆⬇▲▼]\s*)?[0-9]{1,8}(?:[.,][0-9]{1,3})?\s*(?:[KMGT](?:i?B)?|B)/s$"#
-    private static let metricPattern: String = {
-        let metric = #"(?:CPU|GPU|RAM|MEM|Memory|Battery|内存|电量|电池)"#
+    private nonisolated static let ratePattern = #"^(?:[↑↓⬆⬇▲▼]\s*)?[0-9]{1,8}(?:[.,][0-9]{1,3})?\s*(?:[KMGT](?:i?B)?|B)/s$"#
+    private nonisolated static let metricPattern: String = {
+        let metric = #"(?:(?:CPU|GPU|RAM|MEM|Memory|Battery)(?:\s+(?:Usage|Level|Utilization))?|(?:CPU|GPU|内存|电池|电量)(?:使用率|占用率|占用|电量)?)"#
         let percent = #"(?:100(?:[.,]0{1,2})?|[0-9]{1,2}(?:[.,][0-9]{1,2})?)\s*%"#
         return "^(?:\(metric)\\s*[:：]?\\s*\(percent)|\(percent)\\s*\(metric))$"
     }()
 
-    static func metricLines(_ title: String) -> [String] { readings(title, ratesOnly: false) }
-    static func rateLines(_ title: String) -> [String] { readings(title, ratesOnly: true) }
+    nonisolated static func metricLines(_ title: String) -> [String] { readings(title, ratesOnly: false) }
+    nonisolated static func rateLines(_ title: String) -> [String] { readings(title, ratesOnly: true) }
 
-    private static func readings(_ title: String, ratesOnly: Bool) -> [String] {
+    private nonisolated static func readings(_ title: String, ratesOnly: Bool) -> [String] {
         guard title.utf8.count <= 96 else { return [] }
         let percent = !ratesOnly && title.contains("%")
         // Most hidden items expose only an app name. Avoid splitting and
@@ -69,7 +70,13 @@ import ApplicationServices
         guard (1...2).contains(lines.count) else { return [] }
         let pattern = percent ? metricPattern : ratePattern
         let options: String.CompareOptions = percent ? [.regularExpression, .caseInsensitive] : .regularExpression
-        return lines.allSatisfy { $0.range(of: pattern, options: options) != nil } ? lines : []
+        if lines.allSatisfy({ $0.range(of: pattern, options: options) != nil }) { return lines }
+        // Some extras expose a stacked percentage and label ("48%\nMEM").
+        if percent, lines.count == 2 {
+            let joined = lines.joined(separator: " ")
+            if joined.range(of: metricPattern, options: options) != nil { return [joined] }
+        }
+        return []
     }
 
     /// Recheck only this app and its sole status item. Treat disappearance, replacement
@@ -88,7 +95,7 @@ import ApplicationServices
         let children = MenuDiscovery.children(extras)
         guard !Task.isCancelled, children.count == 1, let leaf = children.first, CFEqual(leaf, item.element) else { return nil }
         AXUIElementSetMessagingTimeout(leaf, 0.15)
-        return MenuDiscovery.attribute(leaf, kAXTitleAttribute) as? String
+        return MenuDiscovery.liveTitle(of: leaf, fallback: "")
     }
 
     static func render(_ icon: NSImage?, lines: [String]) -> NSImage {

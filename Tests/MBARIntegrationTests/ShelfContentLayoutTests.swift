@@ -68,7 +68,7 @@ final class ShelfContentLayoutTests: XCTestCase {
                 panel.contentView?.layoutSubtreeIfNeeded()
                 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
                 XCTAssertEqual(host.convert(host.bounds, to: backdrop), backdrop.bounds)
-                let button = try XCTUnwrap(allButtons(in: host).first { $0.accessibilityLabel() == "MBAR 设置" })
+                let button = try XCTUnwrap(allButtons(in: host).first { $0.accessibilityLabel() == L("shelf.settings") })
                 let target = button.convert(button.bounds, to: backdrop)
                 XCTAssertEqual(target.midY, backdrop.bounds.midY, accuracy: 0.5)
                 XCTAssertEqual(backdrop.bounds.maxX - target.maxX, ShelfMetrics.stripInset, accuracy: 0.5)

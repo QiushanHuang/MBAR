@@ -1,3 +1,4 @@
+import MBARCore
 import AppKit
 import ApplicationServices
 import SwiftUI
@@ -5,7 +6,7 @@ import SwiftUI
 enum PermissionPane {
     case accessibility, screenCapture
 
-    var title: String { self == .accessibility ? "辅助功能" : "屏幕录制" }
+    var title: String { self == .accessibility ? L("permissions.accessibility") : L("permissions.screenRecording") }
     var url: URL {
         let key = self == .accessibility ? "Privacy_Accessibility" : "Privacy_ScreenCapture"
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(key)")!
@@ -74,10 +75,10 @@ struct PermissionTarget: Equatable {
         resetting = true
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "重置 MBAR 的辅助功能授权？"
-        alert.informativeText = "仅清除当前用户对 MBAR 的辅助功能授权，所有同标识副本都会受影响。隐藏将暂停，图标分类和屏幕录制权限保留。接下来请在系统设置里重新允许。"
-        alert.addButton(withTitle: "取消")
-        alert.addButton(withTitle: "重置并打开设置").hasDestructiveAction = true
+        alert.messageText = L("permissions.resetAccessibilityForMBAR")
+        alert.informativeText = L("permissions.thisClearsOnlyTheCurrentUser")
+        alert.addButton(withTitle: L("common.cancel"))
+        alert.addButton(withTitle: L("permissions.resetAndOpenSettings")).hasDestructiveAction = true
         alert.window.level = .floating
         guard alert.runModal() == .alertSecondButtonReturn else { resetting = false; return }
         panel?.close()
@@ -128,6 +129,17 @@ struct PermissionTarget: Equatable {
         }
     }
 
+    func refreshLanguage() {
+        guard let panel, let host = panel.contentView as? NSHostingView<PermissionGuide> else { return }
+        let guide = host.rootView
+        let anchor = NSPoint(x: panel.frame.maxX, y: panel.frame.maxY)
+        panel.title = "MBAR · " + guide.pane.title
+        let updated = NSHostingView(rootView: guide)
+        panel.contentView = updated
+        panel.setContentSize(updated.fittingSize)
+        panel.setFrameTopLeftPoint(.init(x: anchor.x - panel.frame.width, y: anchor.y))
+    }
+
     private func finishIfAllowed(_ pane: PermissionPane) -> Bool {
         guard pane.allowed() else { return false }
         let model = owner
@@ -154,13 +166,13 @@ struct PermissionGuide: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(resetSucceeded == true ? "旧授权已重置，请重新添加 MBAR" : "把 MBAR 拖到授权列表")
+            Text(resetSucceeded == true ? L("permissions.accessResetAddMBARAgain") : L("permissions.dragMBARToThePermissionsList"))
                 .font(.headline)
             if !opened {
-                Text("请打开「系统设置 → 隐私与安全性 → \(pane.title)」。").foregroundStyle(.secondary)
+                Text(L("permissions.openSystemSettingsPrivacySecurity0", pane.title)).foregroundStyle(.secondary)
             }
             if resetSucceeded == false {
-                Label("未能重置。请选中旧的 MBAR，点减号移除后再添加。", systemImage: "exclamationmark.triangle")
+                Label(L("permissions.resetFailedSelectTheOldMBAR"), systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
             }
             ZStack {
@@ -169,7 +181,7 @@ struct PermissionGuide: View {
                         .resizable().frame(width: 54, height: 54)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(target.url.lastPathComponent).fontWeight(.medium)
-                        Text("拖到系统设置").font(.callout).foregroundStyle(.secondary)
+                        Text(L("permissions.dragToSystemSettings")).font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Image(systemName: "hand.draw").font(.title2).foregroundStyle(Color.mbarAccent)
@@ -180,21 +192,21 @@ struct PermissionGuide: View {
             .background(Color.mbarAccent.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
             .help(target.url.path)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("拖动 MBAR 应用到\(pane.title)列表")
+            .accessibilityLabel(L("permissions.dragMBARToThe0List", pane.title))
             Text(pending
-                 ? "尚未检测到授权。请打开 MBAR 的开关并确认，必要时退出并重新打开 MBAR。"
-                 : "已有 MBAR 时直接打开开关并确认。若列表不接受拖放，点「＋」，再把上方图标拖入文件选择窗口。")
+                 ? L("permissions.accessNotDetectedYetEnableMBAR")
+                 : L("permissions.ifMBARIsListedTurnIt"))
                 .font(.callout).foregroundStyle(.secondary)
                 .frame(minHeight: 54, alignment: .topLeading)
             HStack {
-                Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([target.url]) }
+                Button(L("permissions.showInFinder")) { NSWorkspace.shared.activateFileViewerSelecting([target.url]) }
                 Spacer()
-                Button("打开设置") { NSWorkspace.shared.open(pane.url) }
-                Button("检查") { pending = !check() }.keyboardShortcut(.defaultAction)
+                Button(L("permissions.openSettings")) { NSWorkspace.shared.open(pane.url) }
+                Button(L("permissions.check")) { pending = !check() }.keyboardShortcut(.defaultAction)
             }.controlSize(.small)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(16).frame(width: 332)
+        .padding(16).frame(width: AppLanguage.current == .english ? 382 : 332)
         .background(Color(nsColor: .windowBackgroundColor))
     }
 }

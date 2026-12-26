@@ -28,17 +28,17 @@ struct LoadedMenuIcons {
             guard !Task.isCancelled else { break }
             // A single app resource cannot identify several distinct items.
             guard counts[item.bundle] == 1 else {
-                result.failures[item.id] = "此应用有多个菜单项目，需要分别适配"; continue
+                result.failures[item.id] = L("adapter.thisAppHasMultipleMenuItems"); continue
             }
             guard let appURL = NSRunningApplication(processIdentifier: item.pid)?.bundleURL,
                   let bundle = Bundle(url: appURL) else {
-                result.failures[item.id] = "应用已退出或无法读取其资源位置"; continue
+                result.failures[item.id] = L("adapter.theAppQuitOrItsResources"); continue
             }
             let version = bundle.infoDictionary?["CFBundleVersion"] as? String ?? ""
             let key = "\(item.bundle):\(item.pid):\(version)"
             var image = cache[key]
             var source = cacheSources[key]
-            var failure = "尚未适配此应用的菜单图标来源"
+            var failure = L("adapter.noBuiltInAdapterForThis")
             if image == nil {
                 var resource: String?
                 switch item.bundle {
@@ -50,21 +50,21 @@ struct LoadedMenuIcons {
                 default: break
                 }
                 if let resource {
-                    failure = "应用的菜单图标资源名称或格式已变化"
+                    failure = L("adapter.theMenuIconResourceNameOr")
                     image = bundle.image(forResource: NSImage.Name(resource))?.copy() as? NSImage
                     // Oversized source canvases do not establish the app's displayed menu size.
                     if let image, image.size.height > ShelfMetrics.standardGlyphHeightLimit { fit(image, height: ShelfMetrics.referenceIconHeight) }
-                    source = "菜单栏原始资源：\(resource)（静态）"
+                    source = L("adapter.menuBarResource0Static", resource)
                 } else if item.bundle == "com.openai.codex",
                           let url = bundle.url(forResource: "chatgptTemplate@2x", withExtension: "png") {
                     image = NSImage(contentsOf: url)
                     fit(image, width: 18, height: 18); image?.isTemplate = true
-                    source = "菜单栏原始资源：chatgptTemplate@2x.png（静态）"
+                    source = L("adapter.menuBarResourceChatgptTemplate2xPng")
                 } else if item.bundle == "studio.qiushan.ScreenPilot" {
                     // Verified in ScreenPilot's status-item creation code.
                     image = NSImage(systemSymbolName: "display.2", accessibilityDescription: item.name)
                     fit(image, width: 24, height: 20)
-                    source = "菜单栏原始符号：display.2（静态）"
+                    source = L("adapter.menuBarSymbolDisplay2Static")
                 } else if ["com.electron.dockerdesktop", "com.ugreen.pro.client"].contains(item.bundle),
                           let resources = bundle.resourceURL {
                     let path = item.bundle == "com.electron.dockerdesktop"
@@ -77,9 +77,9 @@ struct LoadedMenuIcons {
                     if let data, let decoded = NSImage(data: data), decoded.size.height > 0 {
                         fit(decoded, height: ShelfMetrics.referenceIconHeight)
                         decoded.isTemplate = true
-                        image = decoded; source = "菜单栏原始资源：\(path)（静态）"
+                        image = decoded; source = L("adapter.menuBarResource0Static", path)
                     }
-                    failure = "菜单图标归档缺失、已变化或完整性检查失败"
+                    failure = L("adapter.theIconArchiveIsMissingChanged")
                 } else if let executable = bundle.executableURL {
                     let descriptor: (prefix: Data, count: Int, hash: String, name: String, size: CGFloat)?
                     switch item.bundle {
@@ -92,7 +92,7 @@ struct LoadedMenuIcons {
                     default: descriptor = nil
                     }
                     if let descriptor {
-                        failure = "内置菜单图标已变化，需要更新资源适配"
+                        failure = L("adapter.theEmbeddedMenuIconChangedIts")
                         let data = await Task.detached(priority: .userInitiated) {
                             guard let attributes = try? FileManager.default.attributesOfItem(atPath: executable.path),
                                   let size = attributes[.size] as? NSNumber, size.intValue <= 536_870_912,
@@ -104,7 +104,7 @@ struct LoadedMenuIcons {
                             image = NSImage(data: data)
                             fit(image, width: descriptor.size, height: descriptor.size)
                             image?.isTemplate = true
-                            source = "内置菜单栏资源：\(descriptor.name)（完整性已校验，静态）"
+                            source = L("adapter.embeddedMenuIcon0VerifiedStatic", descriptor.name)
                         }
                     }
                 }

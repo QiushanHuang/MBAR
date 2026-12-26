@@ -23,6 +23,14 @@ private struct IconProposal {
     var offColor: String?
     @Guide(description: "Omit for automatic color. Otherwise #RRGGBB.")
     var onColor: String?
+    @Guide(description: "Optional small draw: path over the off icon. Omit unless requested.")
+    var offOverlay: String?
+    @Guide(description: "Optional small draw: path over the on icon. Omit unless requested.")
+    var onOverlay: String?
+    @Guide(description: "Optional #RRGGBB, only when offOverlay is present.")
+    var offOverlayColor: String?
+    @Guide(description: "Optional #RRGGBB, only when onOverlay is present.")
+    var onOverlayColor: String?
 }
 
 enum IconDesignAssistant {
@@ -33,16 +41,18 @@ enum IconDesignAssistant {
 
     static func generate(_ prompt: String) async throws -> IconRecipe {
         guard #available(macOS 26, *), available else {
-            throw IconRecipe.Invalid("设备上的 Apple 智能模型不可用。请复制提示词给 AI，再粘贴方案。")
+            throw IconRecipe.Invalid(L("ai.theOnDeviceAppleModelIs"))
         }
         let session = LanguageModelSession(model: SystemLanguageModel.default,
             instructions: "Generate a small, readable MBAR icon pair. Prefer valid macOS SF Symbol names. Keep the same silhouette. Do not use custom drawing commands unless requested.")
         let r = try await session.respond(to: prompt, generating: IconProposal.self).content
         guard let state = IconRecipe.State(rawValue: r.state), let weight = IconRecipe.Weight(rawValue: r.weight),
               let motion = IconRecipe.Motion(rawValue: r.motion), let trigger = IconRecipe.Trigger(rawValue: r.trigger) else {
-            throw IconRecipe.Invalid("模型没有生成有效的状态或动效。")
+            throw IconRecipe.Invalid(L("ai.theModelReturnedAnInvalidState"))
         }
         return IconRecipe(off: r.off, on: r.on, offColor: r.offColor, onColor: r.onColor, state: state,
-                          weight: weight, motion: motion, trigger: trigger, seconds: r.seconds)
+                          weight: weight, motion: motion, trigger: trigger, seconds: r.seconds,
+                          offOverlay: r.offOverlay, onOverlay: r.onOverlay,
+                          offOverlayColor: r.offOverlayColor, onOverlayColor: r.onOverlayColor)
     }
 }

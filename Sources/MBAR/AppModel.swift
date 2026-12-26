@@ -4,6 +4,31 @@ import ApplicationServices
 import MBARCore
 
 @MainActor final class AppModel: ObservableObject {
+    @Published private(set) var language: AppLanguage
+    var onLanguageChanged: (() -> Void)?
+
+    func selectLanguage(_ choice: AppLanguage) {
+        let old = AppLanguage.current
+        guard choice != language || choice.resolved != old else { return }
+        if choice == .system { defaults.removeObject(forKey: AppLanguage.preferenceKey) }
+        else { defaults.set(choice.rawValue, forKey: AppLanguage.preferenceKey) }
+        choice.activate()
+        language = choice
+        guard old != AppLanguage.current else { return }
+        // Only translate MBAR's own fixed notices. Preserve system errors,
+        // user labels and app-provided values exactly as received.
+        func translated(_ notice: String?) -> String? {
+            guard let notice, let key = old.catalog.first(where: { $0.value == notice })?.key else { return notice }
+            return L(key)
+        }
+        error = translated(error)
+        scanFailure = translated(scanFailure)
+        layoutNotice = translated(layoutNotice)
+        shelfLiveNotice = translated(shelfLiveNotice)
+        iconLibrary.invalidateLocalizedMetadata()
+        onLanguageChanged?()
+    }
+
     @Published var items: [MenuItem] = [] {
         didSet {
             let grouped = Dictionary(grouping: items, by: \.bundle)
@@ -24,7 +49,7 @@ import MBARCore
     @Published var trusted: Bool
     @Published var refreshing = false
     @Published var hideRequested: Bool
-    private(set) var status = "为菜单栏应用选择显示方式"
+    private(set) var status = L("model.chooseWhereEachAppAppears")
     @Published var error: String?
     @Published var phase: VisibilityState.Phase = .visible
     @Published var previews: [String: NSImage] = [:]
@@ -46,10 +71,11 @@ import MBARCore
     @Published private var itemStyles: [String: ShelfItemStyle]
 
     @Published private(set) var iconRecipes: [String: IconRecipe] = [:]
+    private(set) lazy var workshopLibrary = IconStudioLibrary(defaults: defaults)
     @Published private var toggledApps: [String: pid_t] = [:]
 
     func saveRecipe(_ recipe: IconRecipe?, bundle: String) throws {
-        guard !bundle.isEmpty else { throw IconRecipe.Invalid("应用标识无效。") }
+        guard !bundle.isEmpty else { throw IconRecipe.Invalid(L("model.invalidAppIdentifier")) }
         if let recipe {
             try WorkshopArtwork.validate(recipe, bundle: bundle, source: iconLibrary.entry(bundle).image)
         }
@@ -59,6 +85,7 @@ import MBARCore
         defaults.set(stored, forKey: "shelfIconRecipes")
         iconRecipes[bundle] = recipe
         toggledApps.removeValue(forKey: bundle)
+        updateLiveReveal()
         onShelfContentChanged?()
     }
 
@@ -95,6 +122,12 @@ import MBARCore
             storedIconScale = scale
             defaults.set(scale, forKey: "shelfIconScale")
             onShelfContentChanged?()
+        }
+    }
+    let menuSpacing: MenuBarSpacingService
+    @Published var linkSpacing: Bool {
+        didSet {
+            if linkSpacing != oldValue { defaults.set(linkSpacing, forKey: "linkSpacing") }
         }
     }
     @Published var shelfSpacing: ShelfSpacing {
@@ -137,8 +170,46 @@ import MBARCore
             guard oldValue != shelfLiveIcons else { return }
             defaults.set(shelfLiveIcons, forKey: "shelfLiveIcons")
             onShelfLiveIconsChanged?()
+            updateLiveReveal()
         }
     }
+    @Published private(set) var liveRevealBundles: Set<String>
+    private var activeLiveReveals: Set<String> = []
+    private var liveSessionAuthorized = false
+
+    func setLiveSessionAuthorized(_ value: Bool) {
+        liveSessionAuthorized = value
+        updateLiveReveal()
+    }
+
+    func setLiveReveal(_ enabled: Bool, for item: MenuItem) {
+        if enabled {
+            guard policy.category(item.bundle) == .automatic, shelfLiveEligible(item),
+                  collected.contains(where: { $0.id == item.id && $0.pid == item.pid && CFEqual($0.element, item.element) }) else { return }
+            liveRevealBundles.insert(item.bundle)
+            if !shelfLiveIcons { shelfLiveIcons = true }
+        } else {
+            liveRevealBundles.remove(item.bundle)
+        }
+        defaults.set(liveRevealBundles.sorted(), forKey: "liveRevealBundles")
+        updateLiveReveal()
+    }
+
+    // A passive poll never expands overflow. Only explicit per-app consent
+    // lets that app share the menu bar while the shelf is actually visible.
+    var liveRevealTargets: Set<String> {
+        guard liveSessionAuthorized, hideRequested, shelfLiveIcons, !shelfLivePermissionDenied,
+              shelfVisible?() == true, !liveRevealBundles.isEmpty else { return [] }
+        return Set(collected.compactMap { item in
+            liveRevealBundles.contains(item.bundle) && shelfLiveEligible(item) ? item.bundle : nil
+        })
+    }
+
+    func updateLiveReveal() {
+        guard activeLiveReveals != liveRevealTargets else { return }
+        applyHiding()
+    }
+
     @Published var menuRehideDelay: MenuRehideDelay {
         didSet { defaults.set(menuRehideDelay.rawValue, forKey: "menuRehideDelay") }
     }
@@ -176,7 +247,11 @@ import MBARCore
     func setShelfAppearance(_ appearance: ShelfAppearance, continuous: Bool = false) {
         changeAppearance(continuous: continuous) { $0.customize(appearance) }
     }
-    func saveShelfPreset(named name: String) { changeAppearance { _ = $0.save(named: name) } }
+    func saveShelfPreset(named name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !shelfPresets.flatMap(\.reservedNames).contains(where: { $0.localizedCaseInsensitiveCompare(trimmed) == .orderedSame }) else { return }
+        changeAppearance { _ = $0.save(named: trimmed) }
+    }
     func updateShelfPreset(_ id: String) { changeAppearance { $0.update(id) } }
     func deleteShelfPreset(_ id: String) { changeAppearance { $0.delete(id) } }
 
@@ -196,10 +271,15 @@ import MBARCore
     private var applicationRefreshTask: Task<Void, Never>?
     private var systemRefreshTask: Task<Void, Never>?
     private var systemTransition = MenuBarSystemTransition()
-    private static let unsettledMenuBarMessage = "系统菜单栏尚未就绪，现有显示设置已保留。请稍后点“刷新”重试。"
+    private static var unsettledMenuBarMessage: String { L("model.theMenuBarIsStillStarting") }
     private var refreshGeneration = 0
     private var refreshWatchdog: Task<Void, Never>?
     private var refreshWaiters: [() -> Void] = []
+    // Keep one trailing scan for changes that arrived after enumeration began.
+    private var scanAgain = false
+    private var rescanIcons = false
+    private var scanFailure: String?
+    private var openingBundle: String?
     private let nativeReveal = NativeReveal()
     private var captureID: UUID?
     @Published private(set) var writingLayout = false
@@ -309,6 +389,7 @@ import MBARCore
          scanMenuItems: ((@escaping (MenuSnapshot) -> Void) -> Void)? = nil,
          layoutURL: URL = MenuBarLayout.url) {
         self.defaults = defaults
+        language = AppLanguage.preference(in: defaults)
         self.isAccessibilityTrusted = isAccessibilityTrusted
         let discovery = MenuDiscovery()
         self.discovery = discovery
@@ -324,17 +405,20 @@ import MBARCore
             try? JSONDecoder().decode([String: ShelfItemStyle].self, from: $0)
         } ?? [:]
         shelfToolsSide = defaults.string(forKey: "shelfToolsSide").flatMap(ShelfToolsSide.init(rawValue:)) ?? .right
+        linkSpacing = defaults.bool(forKey: "linkSpacing")
         shelfSpacing = defaults.string(forKey: "shelfSpacing").flatMap(ShelfSpacing.init(rawValue:)) ?? .standard
         shelfStyle = defaults.string(forKey: "shelfStyle").flatMap(ShelfStyle.init(rawValue:)) ?? .strip
         shelfPlacement = defaults.string(forKey: "shelfPlacement").flatMap(ShelfPlacement.init(rawValue:)) ?? .anchor
         shelfAlignment = defaults.string(forKey: "shelfAlignment").flatMap(ShelfAlignment.init(rawValue:)) ?? .left
         shelfLiveIcons = defaults.bool(forKey: "shelfLiveIcons")
+        liveRevealBundles = Set(defaults.stringArray(forKey: "liveRevealBundles") ?? [])
         menuRehideDelay = MenuRehideDelay(rawValue: defaults.double(forKey: "menuRehideDelay")) ?? .brief
         shelfLock = ShelfLockPolicy(showsButton: defaults.object(forKey: "showShelfLockButton") as? Bool ?? true)
         hideRequested = defaults.bool(forKey: "hidingEnabled")
         self.hiding = hiding ?? HidingService()
         let library = iconLibrary ?? IconLibrary()
         self.iconLibrary = library
+        menuSpacing = MenuBarSpacingService(record: library.directory.appendingPathComponent("MenuSpacingUndo.plist"))
         self.layoutURL = layoutURL
         layoutService = MenuBarLayoutService(url: layoutURL, backup: library.directory.appendingPathComponent("MenuBarUndo.plist"))
         shelfOrder = defaults.string(forKey: "shelfOrder").flatMap(ShelfOrder.init(rawValue:)) ?? .name
@@ -364,6 +448,9 @@ import MBARCore
         guard MenuPolicy.canHide(bundle, own: ownBundle), policy.category(bundle) != category else { return }
         cancelNativeRead()
         policy.assignments[bundle] = category
+        if category != .automatic, liveRevealBundles.remove(bundle) != nil {
+            defaults.set(liveRevealBundles.sorted(), forKey: "liveRevealBundles")
+        }
         defaults.set(policy.assignments.mapValues(\.rawValue), forKey: "itemCategories")
         let retained = Set(collected.map(\.id))
         if !retained.isSuperset(of: previews.keys) { previews = previews.filter { retained.contains($0.key) } }
@@ -388,7 +475,7 @@ import MBARCore
                 iconLibrary.reconcile([], priority: [])
                 finishRefreshWaiters()
             }
-            let message = "需要辅助功能权限才能读取和打开菜单栏项目。"
+            let message = L("model.allowAccessibilityToFindAndOpen")
             if error != message { error = message }
         }
     }
@@ -413,19 +500,25 @@ import MBARCore
         refreshWatchdog?.cancel()
         refreshWatchdog = nil
         refreshGeneration += 1
+        scanAgain = false
+        rescanIcons = false
         if refreshing { refreshing = false }
     }
     func refreshContents() {
         if shelfOrder == .system { readLayout() }
         if hiding.suspended { suspendForSystemChange() }
-        refresh()
+        refresh(forceIcons: true)
     }
-    func refresh(after: (() -> Void)? = nil) {
+    func refresh(forceIcons: Bool = false, applicationChanged: Bool = false, after: (() -> Void)? = nil) {
         if let after { refreshWaiters.append(after) }
         guard !systemTransition.sleeping else { finishRefreshWaiters(); return }
         checkPermissions()
         guard trusted else { finishRefreshWaiters(); return }
-        guard !refreshing else { return }
+        if refreshing {
+            if forceIcons || applicationChanged { scanAgain = true }
+            if forceIcons { rescanIcons = true }
+            return
+        }
         refreshGeneration += 1; let generation = refreshGeneration
         refreshing = true
         refreshWatchdog = Task { [weak self] in
@@ -433,7 +526,8 @@ import MBARCore
             guard let self, self.refreshGeneration == generation, self.refreshing else { return }
             self.invalidateRefresh()
             self.restoreAll()
-            self.error = "读取菜单栏超时，请关闭无响应的应用再刷新。"
+            self.scanFailure = L("model.readingTheMenuBarTimedOut")
+            self.error = self.scanFailure
             self.finishRefreshWaiters()
         }
         scanMenuItems { [weak self] snapshot in
@@ -441,19 +535,36 @@ import MBARCore
             self.refreshWatchdog?.cancel()
             self.refreshWatchdog = nil
             self.refreshing = false
-            let changed = snapshot.error == nil && self.items != snapshot.items
+            if self.scanAgain {
+                let force = self.rescanIcons || forceIcons
+                self.scanAgain = false
+                self.rescanIcons = false
+                // No waiter should resume against a superseded snapshot.
+                self.refresh(forceIcons: force)
+                return
+            }
+            let current = snapshot.retainingHosted(self.items) { item in
+                guard self.hideRequested, self.policy.hidden.contains(item.bundle),
+                      let process = NSRunningApplication(processIdentifier: item.pid) else { return false }
+                return !process.isTerminated && process.bundleIdentifier == item.bundle
+            }
+            let changed = snapshot.error == nil && self.items != current
             if let error = snapshot.error {
+                self.scanFailure = error
                 self.error = error
             } else {
+                if let previous = self.scanFailure, self.error == previous { self.error = nil }
+                self.scanFailure = nil
                 if changed {
-                    self.items = snapshot.items
-                    let valid = Set(snapshot.items.map(\.id))
+                    self.items = current
+                    let valid = Set(current.map(\.id))
                     if !valid.isSuperset(of: self.previews.keys) {
                         self.previews = self.previews.filter { valid.contains($0.key) }
                     }
                 }
-                self.iconLibrary.reconcile(self.items, priority: self.policy.automatic)
-                self.status = self.items.isEmpty ? "没有发现可读取的菜单栏图标" : "已发现 \(self.groups.count) 个应用"
+                self.iconLibrary.reconcile(self.items, priority: self.policy.automatic, force: forceIcons)
+                self.updateLiveReveal()
+                self.status = self.items.isEmpty ? L("model.noAccessibleMenuBarIconsFound") : L("model.appsFound0", self.groups.count)
             }
             if snapshot.error == nil, self.shelfVisible?() == true {
                 self.publishIconPreviews(forceLayout: changed)
@@ -467,7 +578,7 @@ import MBARCore
         error = nil
         guard enabled else { restoreAll(); return }
         checkPermissions()
-        guard trusted, !policy.hidden.isEmpty else { error = "请授权辅助功能，并为至少一个应用选择隐藏方式。"; return }
+        guard trusted, !policy.hidden.isEmpty else { error = L("model.allowAccessibilityAndChooseAtLeast"); return }
         hideRequested = true
         defaults.set(true, forKey: "hidingEnabled")
         if hiding.suspended { suspendForSystemChange(); return }
@@ -475,14 +586,22 @@ import MBARCore
     }
     func applyHiding(revealing: Set<String> = []) {
         guard !hiding.suspended else { return }
-        guard hideRequested, isAccessibilityTrusted() else { hiding.restore(); return }
+        guard hideRequested, isAccessibilityTrusted() else {
+            activeLiveReveals.removeAll()
+            hiding.restore()
+            return
+        }
         let apps = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated && $0.processIdentifier > 0 }
         guard let host = apps.first(where: { $0.bundleIdentifier == "com.apple.MenuBarAgent" }) else {
             suspendForSystemChange()
             return
         }
         let running = Set(apps.compactMap(\.bundleIdentifier))
-        var hidden = policy.hidden.intersection(running).subtracting(revealing)
+        activeLiveReveals = liveRevealTargets
+        var hidden = policy.hidden.intersection(running).subtracting(revealing).subtracting(activeLiveReveals)
+        // The shelf may close before a click reaches the app. Keep just the
+        // clicked item exempt through that handoff and its open menu.
+        if let target = openingBundle ?? menuContext?.item.bundle { hidden.remove(target) }
         if let target = nativeReveal.bundle, policy.category(target) == .automatic { hidden.remove(target) }
         hiding.hide(running: running, selected: hidden, own: ownBundle, hostPID: Int(host.processIdentifier))
     }
@@ -490,9 +609,11 @@ import MBARCore
         cancelNativeRead()
         interactionGeneration += 1; stopMenuObserver()
         hideRequested = false
+        liveSessionAuthorized = false
+        activeLiveReveals.removeAll()
         defaults.set(false, forKey: "hidingEnabled")
         hiding.restore()
-        status = "已暂停收纳，全部图标恢复显示"
+        status = L("model.hidingPausedAllIconsAreVisible")
         shelfLock.unlock()
         onRecovery?()
     }
@@ -562,7 +683,7 @@ import MBARCore
             for delay in [100_000_000, 400_000_000, 1_000_000_000, 1_500_000_000] as [UInt64] {
                 do { try await Task.sleep(nanoseconds: delay) } catch { return }
                 guard let self, !Task.isCancelled else { return }
-                self.refresh { [weak self] in
+                self.refresh(applicationChanged: true) { [weak self] in
                     guard let self else { return }
                     if self.menuObserver == nil { self.applyHiding() }
                 }
@@ -571,7 +692,8 @@ import MBARCore
     }
 
     func endShelfSession() {
-        if menuObserver == nil { applyHiding() }
+        liveSessionAuthorized = false
+        if menuObserver == nil || !activeLiveReveals.isEmpty { applyHiding() }
     }
     func prepareShelf(present: () -> Void) {
         cancelNativeRead()
@@ -593,6 +715,7 @@ import MBARCore
             guard let self, self.iconUpdateQueued else { return }
             self.iconUpdateQueued = false
             self.objectWillChange.send()
+            self.updateLiveReveal()
             if self.shelfVisible?() == true { self.publishIconPreviews() }
         }
     }
@@ -602,8 +725,8 @@ import MBARCore
         var images: [String: NSImage] = [:], sources: [String: String] = [:], failures: [String: String] = [:]
         for item in shelfItems {
             let entry = iconLibrary.entry(item.bundle)
-            if let image = entry.image { images[item.id] = image; sources[item.id] = entry.state.rawValue + "：" + entry.source }
-            else { failures[item.id] = entry.message.isEmpty ? entry.state.rawValue : entry.message }
+            if let image = entry.image { images[item.id] = image; sources[item.id] = entry.state.title + L("punctuation.colon") + entry.source }
+            else { failures[item.id] = entry.message.isEmpty ? entry.state.title : entry.message }
         }
         let replaced = images.count != previews.count || images.contains(where: { previews[$0.key] !== $0.value })
         if replaced {
@@ -618,7 +741,7 @@ import MBARCore
                 "failures": failures, "timestamp": Self.diagnosticDate.string(from: Date())
             ], forKey: "lastIconSourceDiagnostics")
         }
-        let nextStatus = "已准备 \(images.count) 个图标"
+        let nextStatus = L("model.iconsReady0", images.count)
         if status != nextStatus { status = nextStatus }
         if forceLayout || replaced || orderChanged { onShelfContentChanged?() }
     }
@@ -736,7 +859,8 @@ import MBARCore
         return item.title.isEmpty || item.title == item.name ? item.name : item.name + " · " + item.title
     }
     func shelfIconDescription(for item: MenuItem) -> String {
-        liveImage(for: item)?.source ?? iconLibrary.entry(item.bundle).state.rawValue
+        guard let sample = liveImage(for: item) else { return iconLibrary.entry(item.bundle).state.title }
+        return sample.localizedSource
     }
     func replaceLiveImages(_ samples: [String: ShelfLiveImage]) {
         guard !samples.isEmpty || !liveImages.isEmpty else { return }
@@ -761,17 +885,19 @@ import MBARCore
     }
     func openItem(_ item: MenuItem, right: Bool, fromSettings: Bool = false) {
         guard fromSettings || policy.category(item.bundle) == .automatic else { return }
-        guard !hiding.suspended else { error = "系统菜单栏正在恢复，请稍后再打开菜单。"; return }
+        guard !hiding.suspended else { error = L("model.theMenuBarIsRecoveringTry"); return }
         guard !writingLayout else { error = NativeReadError.busy.localizedDescription; return }
         cancelNativeRead()
+        openingBundle = item.bundle
         closeShelf?()
+        openingBundle = nil
         error = nil
         interactionGeneration += 1; let generation = interactionGeneration
         stopMenuObserver()
         // Only the explicitly clicked app is temporarily exempted. Other
         // always-hidden items never become visible during this menu operation.
         applyHiding(revealing: [item.bundle])
-        status = "正在打开 \(item.name)"
+        status = L("model.opening0", item.name)
         let clickedRecipe = fromSettings ? nil : iconRecipes[item.bundle]
         observeMenu(of: item, generation: generation)
         Task { [weak self] in
@@ -787,7 +913,7 @@ import MBARCore
                 guard let self, generation == self.interactionGeneration else { return }
                 self.recordRecipeClick(item, right: right, success: success, expected: clickedRecipe)
                 if let message { self.error = message; self.status = message; self.showSettings?() }
-                else { self.status = "菜单关闭后恢复隐藏；自定义弹窗可再点 MBAR 收起" }
+                else { self.status = L("model.theIconWillHideAgainWhen") }
             }
         }
     }

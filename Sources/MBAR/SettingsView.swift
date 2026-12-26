@@ -30,6 +30,7 @@ struct SettingsView: View {
                     ShelfAppearanceSettings(model: model)
                 }
             }
+            .id(model.language)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             if model.trusted, let error = model.error {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -41,6 +42,7 @@ struct SettingsView: View {
             footer
         }
         .frame(minWidth: 580, minHeight: 452)
+        .environment(\.locale, AppLanguage.locale)
         .background(Color(nsColor: .windowBackgroundColor))
         .sheet(isPresented: $showsFill) { NativeFillView(model: model) }
         .sheet(isPresented: $showsLayout) { MenuBarLayoutEditor(model: model) }
@@ -59,21 +61,31 @@ struct SettingsView: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            Button("退出 MBAR") { NSApp.terminate(nil) }
+            Button(L("menu.quitMBAR")) { NSApp.terminate(nil) }
+            Menu {
+                Picker(L("language.title"), selection: Binding(get: { model.language }, set: model.selectLanguage)) {
+                    ForEach(AppLanguage.allCases, id: \.self) { Text($0.title).tag($0) }
+                }.pickerStyle(.inline)
+            } label: {
+                Label(L("language.title"), systemImage: "globe")
+            }
+            .fixedSize()
+            .accessibilityLabel(L("language.choose"))
+            .help(L("language.help"))
             Spacer()
             if !model.trusted, model.settingsPane != .apps {
-                Button("打开辅助功能设置", action: model.requestAccessibility)
+                Button(L("apps.openAccessibilitySettings"), action: model.requestAccessibility)
             }
             let locked = model.shelfLock.isLocked && model.shelfVisible?() == true
             Button {
                 if locked { model.unlockShelf() }
                 (NSApp.delegate as? AppDelegate)?.toggleShelf()
             } label: {
-                Label(locked ? "解锁并收起" : "打开下拉栏", systemImage: locked ? "lock.open" : "chevron.down")
+                Label(locked ? L("apps.unlockClose") : L("menu.openShelf"), systemImage: locked ? "lock.open" : "chevron.down")
             }
             .buttonStyle(.borderedProminent).tint(Color.mbarAccent)
             .disabled(!model.trusted)
-            .help(model.trusted ? (locked ? "解锁并收起当前下拉栏" : "打开 MBAR 下拉栏") : "请先允许辅助功能")
+            .help(model.trusted ? (locked ? L("apps.unlockAndCloseTheCurrentShelf") : L("apps.openTheMBARShelf")) : L("apps.allowAccessibilityFirst"))
         }
         .padding(.horizontal, 22).padding(.vertical, 13)
     }
@@ -96,11 +108,15 @@ private struct AppListSettings: View {
     @Binding var filter: AppListFilter
     @Binding var showsFill: Bool
     @FocusState private var searching: Bool
+    @State private var requestedLiveItem: MenuItem?
+    private var scanning: Bool {
+        model.refreshing || model.iconLibrary.entries.values.contains(where: \.scanning)
+    }
 
     private var hidingUnavailable: String? {
-        if !model.trusted { return "请先允许辅助功能。" }
-        if !model.apiAvailable { return "当前系统无法启用隐藏。" }
-        if model.policy.hidden.isEmpty { return "先将应用收入下拉栏或设为始终隐藏。" }
+        if !model.trusted { return L("apps.allowAccessibilityFirstDetail") }
+        if !model.apiAvailable { return L("apps.hidingIsUnavailableOnThisSystem") }
+        if model.policy.hidden.isEmpty { return L("apps.moveAnAppToTheShelf") }
         return nil
     }
 
@@ -111,6 +127,14 @@ private struct AppListSettings: View {
             hidingControls
         }
         .padding(.horizontal, 22).padding(.vertical, 16)
+        .alert(L("scan.confirmLive", requestedLiveItem?.name ?? ""),
+               isPresented: Binding(get: { requestedLiveItem != nil }, set: { if !$0 { requestedLiveItem = nil } }),
+               presenting: requestedLiveItem) { item in
+            Button(L("scan.enableLive")) { model.setLiveReveal(true, for: item) }
+            Button(L("common.cancel"), role: .cancel) {}
+        } message: { _ in
+            Text(L("scan.aboutLive"))
+        }
     }
 
     private var toolbar: some View {
@@ -120,39 +144,39 @@ private struct AppListSettings: View {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain).keyboardShortcut("f")
-                .accessibilityLabel("搜索应用").help("搜索应用  ⌘F")
-                TextField("搜索应用", text: $filter.query)
+                .accessibilityLabel(L("apps.searchApps")).help(L("apps.searchAppsF"))
+                TextField(L("apps.searchApps"), text: $filter.query)
                     .textFieldStyle(.plain).focused($searching)
                     .onExitCommand { filter.query = ""; searching = false }
                 if !filter.query.isEmpty {
                     Button { filter.query = ""; searching = true } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                    }.buttonStyle(.plain).accessibilityLabel("清空搜索")
+                    }.buttonStyle(.plain).accessibilityLabel(L("apps.clearSearch"))
                 }
             }
             .padding(.horizontal, 10).frame(height: 28)
             .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
             .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(searching ? Color.accentColor : .clear, lineWidth: 2))
-            Picker("筛选显示方式", selection: $filter.category) {
-                Text("全部应用 · \(model.groups.count)").tag(Optional<ItemCategory>.none)
+            Picker(L("apps.visibilityFilter"), selection: $filter.category) {
+                Text(L("apps.allApps0", model.groups.count)).tag(Optional<ItemCategory>.none)
                 ForEach(ItemCategory.allCases, id: \.self) { category in
                     let count = model.groups.filter { model.policy.category($0.bundle) == category }.count
                     Text("\(category.title) · \(count)").tag(Optional(category))
                 }
             }
-            .labelsHidden().frame(width: 152)
+            .labelsHidden().frame(width: AppLanguage.current == .english ? 190 : 152)
             if !model.missingNativeItems.isEmpty {
-                Button("补全图标…") { showsFill = true }
-                    .help("选择需要临时显示并读取图标的应用")
+                Button(L("apps.fillIcons")) { showsFill = true }
+                    .help(L("apps.chooseMissingIconsToRevealAnd"))
             }
             Button { model.refreshContents() } label: {
                 ZStack {
-                    Image(systemName: "arrow.clockwise").opacity(model.refreshing ? 0 : 1)
-                    if model.refreshing { ProgressView().controlSize(.small) }
+                    Image(systemName: "arrow.clockwise").opacity(scanning ? 0 : 1)
+                    if scanning { ProgressView().controlSize(.small) }
                 }.frame(width: 16, height: 16)
             }
-            .keyboardShortcut("r").disabled(model.refreshing)
-            .help("刷新菜单栏应用  ⌘R").accessibilityLabel(model.refreshing ? "正在刷新" : "刷新菜单栏应用")
+            .keyboardShortcut("r")
+            .help(L("scan.refreshHint")).accessibilityLabel(scanning ? L("apps.refreshing") : L("apps.refreshMenuBarApps"))
         }
     }
 
@@ -166,8 +190,8 @@ private struct AppListSettings: View {
             } else if groups.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "magnifyingglass").font(.title).foregroundStyle(.secondary)
-                    Text("没有匹配的应用").font(.headline)
-                    Button("清除筛选") { filter = AppListFilter() }
+                    Text(L("apps.noMatchingApps")).font(.headline)
+                    Button(L("apps.clearFilters")) { filter = AppListFilter() }
                 }
             } else {
                 ScrollView {
@@ -188,17 +212,26 @@ private struct AppListSettings: View {
 
     private var hidingControls: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if model.shelfLiveIcons && model.shelfLivePermissionDenied {
+                HStack {
+                    Label(L("scan.accessNeeded"), systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L("batch.screenRecordingSettings")) { ScreenCaptureAccess.shared.openSettings() }
+                        .controlSize(.small)
+                }
+            }
             HStack(spacing: 5) {
-                Toggle("启用隐藏", isOn: Binding(get: { model.hideRequested }, set: { model.enableHiding($0) }))
+                Toggle(L("apps.enableHiding"), isOn: Binding(get: { model.hideRequested }, set: { model.enableHiding($0) }))
                     .toggleStyle(.switch).controlSize(.small)
                     .disabled(!model.hideRequested && hidingUnavailable != nil)
-                    .help(model.hideRequested ? "关闭后显示全部图标并暂停隐藏。" : (hidingUnavailable ?? "按应用的显示方式隐藏菜单栏图标。"))
-                InfoButton(label: "显示方式与恢复说明",
-                           detail: "收纳的应用可从下拉栏打开。始终隐藏的应用只能从这里临时打开。隐藏使用系统私有接口，可能影响系统菜单项或通知中心。遇到异常时，请点“显示全部（暂停）”。")
+                    .help(model.hideRequested ? L("apps.turnOffToShowAllIcons") : (hidingUnavailable ?? L("apps.hideMenuBarIconsAccordingTo")))
+                InfoButton(label: L("apps.aboutVisibilityAndRecovery"),
+                           detail: L("apps.openCollectedAppsFromTheShelf"))
                 Spacer()
                 if model.hideRequested {
-                    Button("显示全部（暂停）", action: model.restoreAll)
-                        .help("恢复所有菜单栏图标，并暂停隐藏，保留每个应用的选择")
+                    Button(L("apps.showAllPause"), action: model.restoreAll)
+                        .help(L("apps.showAllMenuBarIconsAnd"))
                 } else if model.trusted, let reason = hidingUnavailable {
                     Text(reason).font(.callout).foregroundStyle(.secondary)
                 }
@@ -210,23 +243,23 @@ private struct AppListSettings: View {
         VStack(spacing: 12) {
             if model.refreshing {
                 ProgressView()
-                Text("正在读取菜单栏…").foregroundStyle(.secondary)
+                Text(L("apps.readingTheMenuBar")).foregroundStyle(.secondary)
             } else if !model.trusted {
                 Image(systemName: "hand.raised").font(.largeTitle).foregroundStyle(Color.mbarAccent)
-                Text("允许辅助功能后管理菜单栏应用").font(.headline)
-                Button("打开辅助功能设置", action: model.requestAccessibility)
+                Text(L("apps.allowAccessibilityToManageMenuBar")).font(.headline)
+                Button(L("apps.openAccessibilitySettings"), action: model.requestAccessibility)
                     .buttonStyle(.borderedProminent).tint(Color.mbarAccent)
                 HStack(spacing: 14) {
-                    Button("重新检查", action: model.refreshContents)
+                    Button(L("apps.checkAgain"), action: model.refreshContents)
                     if PermissionTarget.current != nil {
-                        Button("重新授权辅助功能…", action: model.repairAccessibility)
-                            .help("更新后仍显示旧授权？确认后只重置 MBAR 的辅助功能记录。")
+                        Button(L("menu.reauthorizeAccessibility"), action: model.repairAccessibility)
+                            .help(L("apps.accessBrokenAfterUpdatingConfirmTo"))
                     }
                 }
             } else {
                 Image(systemName: "menubar.rectangle").font(.title2).foregroundStyle(.secondary)
-                Text("没有可读取的菜单栏应用").foregroundStyle(.secondary)
-                Button("刷新", action: model.refreshContents)
+                Text(L("apps.noAccessibleMenuBarApps")).foregroundStyle(.secondary)
+                Button(L("apps.refresh"), action: model.refreshContents)
             }
         }.padding(10)
     }
@@ -242,8 +275,21 @@ private struct AppListSettings: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).help(item.name)
                 if count > 1 {
-                    Text("\(count) 个图标").font(.caption).foregroundStyle(.secondary)
-                        .help("此应用的菜单栏图标一起设置。")
+                    Text(L("apps.icons", count)).font(.caption).foregroundStyle(.secondary)
+                        .help(L("apps.thisSettingAppliesToAllMenu"))
+                } else if category == .automatic {
+                    let selected = model.liveRevealBundles.contains(item.bundle)
+                    let eligible = model.shelfLiveEligible(item)
+                    if selected || eligible {
+                        Toggle(L("scan.liveOnOpen"), isOn: Binding(get: { selected }, set: { value in
+                            if value { requestedLiveItem = item }
+                            else { model.setLiveReveal(false, for: item) }
+                        }))
+                        .toggleStyle(.checkbox).controlSize(.mini).font(.caption)
+                        .foregroundStyle(.secondary).lineLimit(1)
+                        .accessibilityLabel(L("scan.liveLabel", item.name))
+                        .help(!eligible ? L("scan.manualPriority") : L("scan.liveHint"))
+                    }
                 }
             }
             Spacer(minLength: 4)
@@ -252,7 +298,7 @@ private struct AppListSettings: View {
                     Image(systemName: "arrow.up.forward.square").frame(width: 22, height: 22)
                 }
                 .buttonStyle(.borderless)
-                .help("临时打开 \(item.name) 的菜单").accessibilityLabel("临时打开 \(item.name) 的菜单")
+                .help(L("apps.openTheMenuFor0Temporarily", item.name)).accessibilityLabel(L("apps.openTheMenuFor0Temporarily", item.name))
             }
             Button { model.iconSettingsBundle = item.bundle } label: {
                 HStack(spacing: 5) {
@@ -265,15 +311,15 @@ private struct AppListSettings: View {
                     } else if needsIcon {
                         Image(systemName: "exclamationmark.circle").foregroundStyle(.orange)
                     }
-                    Text(needsIcon ? "选择图标…" : "图标…")
+                    Text(needsIcon ? L("apps.chooseIcon") : L("apps.icon"))
                 }.frame(minWidth: 56)
             }
-            .help(entry.state.rawValue + (model.itemStyle(item.bundle).isInherited ? " · 图标来源与外观" : " · 已单独设置外观"))
-            .accessibilityLabel("\(item.name) 图标设置，\(entry.state.rawValue)")
-            Picker("\(item.name) 的显示方式", selection: Binding(get: { model.policy.category(item.bundle) }, set: { model.setCategory(item.bundle, $0) })) {
+            .help(entry.state.title + (model.itemStyle(item.bundle).isInherited ? L("apps.iconSourceAndAppearance") : L("apps.customAppearance")))
+            .accessibilityLabel(L("apps.0IconSettings1", item.name, entry.state.title))
+            Picker(L("apps.visibilityFor0", item.name), selection: Binding(get: { model.policy.category(item.bundle) }, set: { model.setCategory(item.bundle, $0) })) {
                 ForEach(ItemCategory.allCases, id: \.self) { category in Text(category.title).tag(category) }
             }
-            .labelsHidden().pickerStyle(.menu).frame(width: 132)
+            .labelsHidden().pickerStyle(.menu).frame(width: AppLanguage.current == .english ? 166 : 132)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
     }

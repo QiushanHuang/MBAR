@@ -6,7 +6,7 @@ import SwiftUI
 /// store or menu discovery here. Only an explicit --icon-mcp starts the loop.
 @MainActor enum IconStudioServer {
     typealias Object = [String: Any]
-    static let examples = ["awake-cup", "wind", "orbit", "press-moon", "still-mountain"]
+    static let examples = ["awake-cup", "wind", "orbit", "press-moon", "still-mountain", "signal-dot"]
 
     static func run() {
         while let line = readLine() {
@@ -24,12 +24,12 @@ import SwiftUI
             return reply
         }
         guard line.utf8.count <= 65536, let request = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? Object
-        else { return failure(-32700, "Invalid JSON or oversized message") }
+        else { return failure(-32700, L("mcp.invalidJSON")) }
         guard request["jsonrpc"] as? String == "2.0", let method = request["method"] as? String else {
-            return failure(-32600, "Invalid JSON-RPC request")
+            return failure(-32600, L("mcp.invalidRequest"))
         }
         guard let id = request["id"] else { return nil }
-        guard id is String || id is Int else { return failure(-32600, "Invalid ID") }
+        guard id is String || id is Int else { return failure(-32600, L("mcp.invalidID")) }
         reply["id"] = id
         switch method {
         case "initialize":
@@ -43,14 +43,14 @@ import SwiftUI
         case "tools/call":
             guard let params = request["params"] as? Object, let name = params["name"] as? String,
                   tools.contains(where: { $0["name"] as? String == name }),
-                  let arguments = params["arguments"] as? Object else { return failure(-32602, "Unknown tool or missing arguments") }
+                  let arguments = params["arguments"] as? Object else { return failure(-32602, L("mcp.badTool")) }
             do {
                 let result = try call(name, arguments)
                 reply["result"] = ["content": result, "isError": false] as Object
             } catch {
                 reply["result"] = ["content": [text(error.localizedDescription)], "isError": true] as Object
             }
-        default: return failure(-32601, "Method not found")
+        default: return failure(-32601, L("mcp.noMethod"))
         }
         return reply
     }
@@ -61,13 +61,13 @@ import SwiftUI
              "inputSchema": ["type": "object", "properties": properties, "required": [required], "additionalProperties": false] as Object,
              "annotations": ["readOnlyHint": true, "openWorldHint": false]]
         }
-        let target = ["type": "string", "description": "Optional bundle ID. Use info.marcel-dierkes.KeepingYouAwake for keepAwake."]
+        let target = ["type": "string", "description": L("mcp.target")]
         return [
-            tool("mbar_icon_example", "Read one bundled MBAR recipe. No external files.",
+            tool("mbar_icon_example", L("mcp.example"),
                  ["name": ["type": "string", "enum": examples] as Object], "name"),
-            tool("mbar_icon_prompt", "Get MBAR icon drawing constraints and a starter prompt for a design brief.",
+            tool("mbar_icon_prompt", L("mcp.prompt"),
                  ["brief": ["type": "string", "maxLength": 600] as Object, "bundle": target], "brief"),
-            tool("mbar_icon_preview", "Validate an MBAR recipe JSON string. Return normalized JSON and a static light/dark PNG of off (left) and on (right). No apply or live state.",
+            tool("mbar_icon_preview", L("mcp.preview"),
                  ["recipe": ["type": "string", "maxLength": 16384] as Object, "bundle": target], "recipe")
         ]
     }
@@ -80,18 +80,18 @@ import SwiftUI
         case "mbar_icon_example":
             guard let key = args["name"] as? String, examples.contains(key),
                   let url = Bundle.main.url(forResource: key, withExtension: "json", subdirectory: "mbar-icon-studio/examples") else {
-                throw IconRecipe.Invalid("Use a bundled example name and the installed MBAR.app executable.")
+                throw IconRecipe.Invalid(L("mcp.noExample"))
             }
             return [text(try String(contentsOf: url, encoding: .utf8))]
         case "mbar_icon_prompt":
-            guard let brief = args["brief"] as? String, !brief.isEmpty else { throw IconRecipe.Invalid("Missing brief") }
+            guard let brief = args["brief"] as? String, !brief.isEmpty else { throw IconRecipe.Invalid(L("mcp.noBrief")) }
             let example = bundle == IconRecipe.awakeBundle ? IconRecipe.coffee(bundle: bundle) : IconRecipe(off: "star",on: "star.fill",state: .hover)
             return [text(example.prompt(brief: brief, bundle: bundle, original: false))]
         default:
-            guard let raw = args["recipe"] as? String else { throw IconRecipe.Invalid("Missing recipe") }
+            guard let raw = args["recipe"] as? String else { throw IconRecipe.Invalid(L("mcp.noRecipe")) }
             let recipe = try IconRecipe.parse(raw, bundle: bundle)
             try WorkshopArtwork.validate(recipe, bundle: bundle, source: NSImage(size: CGSize(width: 18, height: 18)))
-            if recipe.usesSource { return [text(recipe.json), text("The original image stays private. Preview this source-based recipe in MBAR.")] }
+            if recipe.usesSource { return [text(recipe.json), text(L("mcp.private"))] }
             var still = recipe
             still.motion = .none
             var theme = ShelfAppearancePreset.builtIns[0].appearance
@@ -111,7 +111,7 @@ import SwiftUI
             let renderer = ImageRenderer(content: preview)
             renderer.scale = 2
             guard let cg = renderer.cgImage, let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else {
-                throw IconRecipe.Invalid("Preview rendering failed")
+                throw IconRecipe.Invalid(L("mcp.previewError"))
             }
             return [text(recipe.json), ["type": "image", "mimeType": "image/png", "data": png.base64EncodedString()]]
         }

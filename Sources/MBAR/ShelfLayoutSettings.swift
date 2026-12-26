@@ -4,19 +4,20 @@ import SwiftUI
 struct ShelfLayoutSettings: View {
     @ObservedObject var model: AppModel
     @Binding var showsLayout: Bool
+    @State private var showsSpacing = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text("排列方式").font(.headline)
+                    Text(L("layout.layout")).font(.headline)
                     Spacer()
                     Text(model.shelfOrder.title).font(.callout).foregroundStyle(.secondary)
                     Button { showsLayout = true } label: {
-                        Label("排序…", systemImage: "arrow.up.arrow.down")
+                        Label(L("layout.reorder"), systemImage: "arrow.up.arrow.down")
                     }
                     .controlSize(.small)
-                    .accessibilityLabel("下拉栏和系统菜单栏排序")
+                    .accessibilityLabel(L("layout.reorderTheShelfOrSystemMenu"))
                 }
                 HStack(spacing: 10) {
                     ForEach(ShelfStyle.allCases, id: \.self) { style in
@@ -24,7 +25,7 @@ struct ShelfLayoutSettings: View {
                     }
                 }
                 if model.shelfOrder == .system, let issue = model.layoutNotice {
-                    Text(issue + " 当前按名称排列，可在“排序”中重新选择布局文件。")
+                    Text(issue + L("layout.sortedByNameForNowChoose"))
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 layout
@@ -37,45 +38,55 @@ struct ShelfLayoutSettings: View {
     private var layout: some View {
         Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 12) {
             GridRow {
-                Text("显示位置")
-                Picker("下拉栏位置", selection: $model.shelfPlacement) {
+                Text(L("layout.position"))
+                Picker(L("menu.shelfPosition"), selection: $model.shelfPlacement) {
                     ForEach([ShelfPlacement.left, .anchor, .right], id: \.self) { Text($0.title).tag($0) }
                 }
             }
             if model.shelfPlacement == .anchor {
                 GridRow {
-                    Text("展开方向")
-                    Picker("入口下方展开方向", selection: $model.shelfAlignment) {
+                    Text(L("layout.expand"))
+                    Picker(L("menu.expandBelowArrow"), selection: $model.shelfAlignment) {
                         ForEach(ShelfAlignment.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }.help("从 MBAR 入口展开。靠近屏幕边缘时，下拉栏会移入可见区域。")
+                    }.help(L("layout.expandFromTheMBARArrowThe"))
                 }
             }
             GridRow {
-                Text("图标大小")
+                Text(L("override.iconSize"))
                 HStack(spacing: 9) {
-                    ShelfValueSlider(label: "图标大小", range: ShelfIconScale.range, value: model.shelfIconScale,
+                    ShelfValueSlider(label: L("override.iconSize"), range: ShelfIconScale.range, value: model.shelfIconScale,
                                      keyboardStep: ShelfIconScale.step) { model.shelfIconScale = $0 }
                         .frame(maxWidth: .infinity)
                     Text(model.shelfIconScale.formatted(.percent))
                         .monospacedDigit().frame(width: 44, alignment: .trailing)
-                    Button("还原") { model.shelfIconScale = 1 }.controlSize(.small)
+                    Button(L("layout.reset")) { model.shelfIconScale = 1 }.controlSize(.small)
                         .disabled(model.shelfIconScale == 1)
-                        .accessibilityLabel("还原图标大小至 100%")
+                        .accessibilityLabel(L("layout.resetIconSize"))
                 }
             }
             GridRow {
-                Text("项目间距")
-                Picker("项目间距", selection: $model.shelfSpacing) {
-                    Text("紧凑").tag(ShelfSpacing.compact)
-                    Text("标准").tag(ShelfSpacing.standard)
-                    Text("宽松").tag(ShelfSpacing.roomy)
-                }.help("只改变 MBAR 下拉栏的间距，图标的可点击范围保持不变")
+                Text(L("layout.spacing"))
+                HStack(spacing: 10) {
+                    HStack(spacing: model.shelfSpacing.points) {
+                        ForEach(["cloud.fill", "cup.and.saucer", "fanblades", "moon.stars.fill"], id: \.self) { symbol in
+                            Image(systemName: symbol).frame(width: 20, height: 23)
+                        }
+                    }.foregroundStyle(Color.mbarAccent).accessibilityHidden(true)
+                    Text(L("spacing.points", model.shelfSpacing.value)).monospacedDigit().foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    Button { showsSpacing = true } label: {
+                        Label(L("spacing.edit"), systemImage: "arrow.left.and.right")
+                    }
+                    .controlSize(.small).fixedSize()
+                    .accessibilityLabel(L("spacing.title"))
+                    .sheet(isPresented: $showsSpacing) { IconSpacingEditor(model: model) }
+                }
             }
             GridRow {
-                Text("工具位置")
-                Picker("锁定和设置按钮的位置", selection: $model.shelfToolsSide) {
-                    Text("左侧").tag(ShelfToolsSide.left)
-                    Text("右侧").tag(ShelfToolsSide.right)
+                Text(L("layout.tools"))
+                Picker(L("layout.lockAndSettingsPosition"), selection: $model.shelfToolsSide) {
+                    Text(L("layout.left")).tag(ShelfToolsSide.left)
+                    Text(L("layout.right")).tag(ShelfToolsSide.right)
                 }
             }
         }
@@ -86,25 +97,25 @@ struct ShelfLayoutSettings: View {
     private var behavior: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("菜单关闭后隐藏图标")
+                Text(L("layout.hideAfterMenuCloses"))
                 Spacer()
-                Picker("菜单关闭后隐藏图标的延时", selection: $model.menuRehideDelay) {
+                Picker(L("layout.delayBeforeHidingAfterAMenu"), selection: $model.menuRehideDelay) {
                     ForEach(MenuRehideDelay.allCases, id: \.self) { delay in
-                        Text("\(delay.rawValue.formatted()) 秒").tag(delay)
+                        Text(L("studio.seconds", delay.rawValue.formatted(.number.locale(AppLanguage.locale)))).tag(delay)
                     }
                 }
                 .pickerStyle(.segmented).labelsHidden()
                 .frame(maxWidth: 310)
-                .help("只影响为打开原生菜单而临时显示的图标")
+                .help(L("layout.appliesOnlyToIconsTemporarilyRevealed"))
             }
             Divider()
             HStack(spacing: 5) {
-                Toggle("显示锁定按钮", isOn: Binding(
+                Toggle(L("layout.showLockButton"), isOn: Binding(
                     get: { model.shelfLock.showsButton }, set: { model.setShowsShelfLock($0) }))
-                    .help("锁定后，点按其他窗口时保持下拉栏打开。")
+                    .help(L("layout.keepTheShelfOpenWhenYou"))
                 Spacer()
-                Toggle("刷新可见的原生图标", isOn: $model.shelfLiveIcons)
-                InfoButton(label: "原生图标刷新说明", detail: "只在下拉栏打开时使用屏幕录制权限刷新可见图标。原生菜单关闭时会尝试更新刚操作的图标。快照只保留到下拉栏关闭。部分应用可显示网速、CPU 或电量等实时读数。手选和导入的图标优先。")
+                Toggle(L("layout.refreshVisibleNativeIcons"), isOn: $model.shelfLiveIcons)
+                InfoButton(label: L("layout.aboutNativeRefresh"), detail: L("layout.whileTheShelfIsOpenMBAR"))
             }
             .toggleStyle(.switch).controlSize(.small)
             if model.shelfLiveIcons, let notice = model.shelfLiveNotice {
@@ -113,7 +124,7 @@ struct ShelfLayoutSettings: View {
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if model.shelfLivePermissionDenied {
-                        Button("屏幕录制设置") { ScreenCaptureAccess.shared.openSettings() }
+                        Button(L("batch.screenRecordingSettings")) { ScreenCaptureAccess.shared.openSettings() }
                             .controlSize(.small).fixedSize()
                     }
                 }

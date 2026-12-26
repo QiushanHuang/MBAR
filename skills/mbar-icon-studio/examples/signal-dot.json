@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "off": "bell",
+  "on": "bell.fill",
+  "onOverlay": "draw:fill M 15 5 C 15 0 22 0 22 5 C 22 10 15 10 15 5 Z",
+  "onOverlayColor": "#E13D54",
+  "weight": "regular",
+  "state": "toggle",
+  "motion": "none",
+  "trigger": "hover",
+  "seconds": 1.5
+}

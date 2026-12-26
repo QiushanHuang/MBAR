@@ -33,18 +33,18 @@ import SwiftUI
         model.policy = activeWithoutSelection ? ShelfPolicy() : ShelfPolicy(assignments: [
             "preview.focus": .automatic, "preview.sync": .always, "preview.music": .automatic
         ])
-        let examples = [("preview.focus", "专注模式"), ("preview.sync", "文件同步"),
-                        ("preview.music", "音乐"), ("preview.calendar", "日历"),
-                        ("preview.weather", "天气"), ("preview.notes", "备忘录")]
+        let examples = [("preview.focus", L("fixtures.focus")), ("preview.sync", L("fixtures.fileSync")),
+                        ("preview.music", L("fixtures.music")), ("preview.calendar", L("fixtures.calendar")),
+                        ("preview.weather", L("fixtures.weather")), ("preview.notes", L("fixtures.notes"))]
         if !noPermission {
             model.items = examples.map { bundle, name in
                 MenuItem(id: bundle + "#0", bundle: bundle, name: name, title: name,
                          pid: 0, element: AXUIElementCreateApplication(getpid()), frame: nil)
             }
-            model.items.append(MenuItem(id: "preview.sync#1", bundle: "preview.sync", name: "文件同步", title: "文件同步",
+            model.items.append(MenuItem(id: "preview.sync#1", bundle: "preview.sync", name: L("fixtures.fileSync"), title: L("fixtures.fileSync"),
                                         pid: 0, element: AXUIElementCreateApplication(getpid()), frame: nil))
         } else {
-            model.error = "需要辅助功能权限才能读取和打开菜单栏项目。"
+            model.error = L("model.allowAccessibilityToFindAndOpen")
         }
         if showShelf {
             model.shelfStyle = previewStyle ?? .strip
@@ -67,7 +67,7 @@ import SwiftUI
         window.isReleasedWhenClosed = false
         if identifier.hasSuffix(".Dark") { window.appearance = NSAppearance(named: .darkAqua) }
         if showShelf {
-            window.title = "MBAR 下拉栏 · 开发预览"
+            window.title = L("fixtures.mbarShelfDevelopmentPreview")
             window.backgroundColor = .clear
             window.isOpaque = false
             let host = ShelfHostingView(rootView: ShelfView(model: model, width: size.width, height: size.height))

@@ -56,7 +56,7 @@ struct HidingRuntime {
     func hide(running: Set<String>, selected: Set<String>, own: String, hostPID: Int) {
         guard !suspended, hostPID > 0 else { return }
         guard !selected.isEmpty else { restore(); return }
-        guard available else { onChange?(state.phase, "当前系统的隐藏接口不可用。"); return }
+        guard available else { onChange?(state.phase, L("hiding.hidingIsUnavailableOnThisVersion")); return }
         let allowed = MenuPolicy.allowed(running: running, hidden: selected, own: own).sorted()
         // Deduplicate within a host process only. A replacement MenuBarAgent
         // cannot inherit the previous process's native assertion.
@@ -71,10 +71,10 @@ struct HidingRuntime {
             DispatchQueue.main.async { self?.complete(token, error: error) }
         }
         if let handle { handles[token] = handle }
-        else { complete(token, error: NSError(domain: "MBAR", code: 1, userInfo: [NSLocalizedDescriptionKey: "系统未创建隐藏会话"])) }
+        else { complete(token, error: NSError(domain: "MBAR", code: 1, userInfo: [NSLocalizedDescriptionKey: L("hiding.macosCouldNotStartAHiding")])) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             guard let self, self.state.generation == token, self.state.phase == .activating else { return }
-            self.complete(token, error: NSError(domain: "MBAR", code: 2, userInfo: [NSLocalizedDescriptionKey: "隐藏接口响应超时"]))
+            self.complete(token, error: NSError(domain: "MBAR", code: 2, userInfo: [NSLocalizedDescriptionKey: L("hiding.theHidingRequestTimedOut")]))
         }
     }
     private func complete(_ token: Int, error: Error?) {
@@ -94,6 +94,10 @@ struct HidingRuntime {
         guard isCurrent else { return }
         if error != nil { requested = nil }
         state.finish(token, succeeded: leases.active != nil)
-        onChange?(state.phase, error.map { "\($0.localizedDescription)。保留原显示状态，可点“显示全部”恢复。" })
+        onChange?(state.phase, error.map { error in
+            let ns = error as NSError
+            let reason = ns.domain == "MBAR.Bridge" && ns.code == 1 ? L("hiding.failed") : error.localizedDescription
+            return L("hiding.recover", reason)
+        })
     }
 }

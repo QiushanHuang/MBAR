@@ -5,9 +5,9 @@ import MBARCore
 extension ItemCategory {
     var title: String {
         switch self {
-        case .visible: return "常驻菜单栏"
-        case .automatic: return "收入下拉栏"
-        case .always: return "始终隐藏"
+        case .visible: return L("shelf.keepInMenuBar")
+        case .automatic: return L("shelf.moveToShelf")
+        case .always: return L("shelf.alwaysHide")
         }
     }
 }
@@ -15,9 +15,9 @@ extension ItemCategory {
 extension ShelfStyle {
     var title: String {
         switch self {
-        case .strip: return "图标条"
-        case .grid: return "网格"
-        case .list: return "列表"
+        case .strip: return L("shelf.strip")
+        case .grid: return L("shelf.grid")
+        case .list: return L("shelf.list")
         }
     }
 }
@@ -25,9 +25,9 @@ extension ShelfStyle {
 extension ShelfPlacement {
     var title: String {
         switch self {
-        case .left: return "屏幕左侧"
-        case .anchor: return "入口下方"
-        case .right: return "屏幕右侧"
+        case .left: return L("shelf.leftEdge")
+        case .anchor: return L("shelf.belowArrow")
+        case .right: return L("shelf.rightEdge")
         }
     }
 }
@@ -35,9 +35,9 @@ extension ShelfPlacement {
 extension ShelfAlignment {
     var title: String {
         switch self {
-        case .left: return "向左展开"
-        case .center: return "居中展开"
-        case .right: return "向右展开"
+        case .left: return L("shelf.left")
+        case .center: return L("shelf.center")
+        case .right: return L("shelf.right")
         }
     }
 }
@@ -144,7 +144,7 @@ struct ShelfView: View {
                             Spacer(minLength: 0)
                         }
                         if !items.isEmpty {
-                            Text("\(items.count) 个项目")
+                            Text(items.count == 1 ? L("shelf.oneItem") : L("shelf.count", items.count))
                                 .font(.caption)
                                 .shelfInk(clearGlass: clearGlass, treatment: model.shelfAppearance.iconTreatment, secondary: true)
                                 .padding(toolsOnLeft ? .trailing : .leading, 6)
@@ -162,6 +162,7 @@ struct ShelfView: View {
         }
         .frame(width: width, height: height)
         .shelfInkSurface(model.shelfAppearance)
+        .environment(\.locale, AppLanguage.locale)
         .task(id: awake?.pid) {
             awakeReading = nil
             guard let awake else { return }
@@ -181,13 +182,13 @@ struct ShelfView: View {
     private var emptyState: some View {
         let order = model.shelfStyle == .strip && toolsOnLeft ? toolCount : 0
         return ZStack {
-            Label("收纳应用…", systemImage: "plus.circle")
+            Label(L("shelf.addApps"), systemImage: "plus.circle")
                 .font(.callout)
                 .lineLimit(1)
                 .shelfInk(clearGlass: clearGlass, treatment: model.shelfAppearance.iconTreatment)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-            ShelfTarget(label: "收纳应用", help: "从菜单栏应用中选择要收入下拉栏的项目", enabled: true,
+            ShelfTarget(label: L("shelf.addAppsDetail"), help: L("shelf.chooseWhichMenuBarAppsAppear"), enabled: true,
                         focus: focus, order: order, row: 0, column: order, allowsRightClick: false) { _ in
                 model.settingsPane = .apps
                 model.showSettings?()
@@ -204,9 +205,9 @@ struct ShelfView: View {
         let on = recipe?.isOn(hover: hovered, pressed: pressedItem == item.id, toggled: model.isLocallyOn(item),
                               awake: awakeReading?.pid == item.pid ? awakeReading?.active : nil)
         let state = recipe?.state == .keepAwake
-            ? (on.map { $0 ? "防休眠已启动" : "防休眠已关闭" } ?? "防休眠状态未知")
-            : recipe?.state == .toggle ? (on == true ? "本地标记已开" : "本地标记已关") : ""
-        let help = !canOpen ? "选择此项目的图标" : recipe == nil ? model.shelfIconDescription(for: item) : "图标工坊"
+            ? (on.map { $0 ? L("shelf.sleepPreventionOn") : L("shelf.sleepPreventionOff") } ?? L("shelf.sleepPreventionStatusUnknown"))
+            : recipe?.state == .toggle ? (on == true ? L("shelf.localMarkerOn") : L("shelf.localMarkerOff")) : ""
+        let help = !canOpen ? L("shelf.chooseAnIconForThisItem") : recipe == nil ? model.shelfIconDescription(for: item) : L("studio.iconStudio")
         let itemName = model.shelfItemLabel(for: item) + (state.isEmpty ? "" : " · " + state)
         let glyphSize = model.shelfGlyphSize(for: item)
         let icon = Group {
@@ -276,12 +277,12 @@ struct ShelfView: View {
         let firstColumn = toolsOnLeft ? 0 : (strip ? itemCount : max(0, columns - toolCount))
         if model.shelfLock.showsButton {
             let locked = model.shelfLock.isLocked
-            tool(symbol: locked ? "lock.fill" : "lock.open", label: locked ? "解锁下拉栏" : "锁定下拉栏",
+            tool(symbol: locked ? "lock.fill" : "lock.open", label: locked ? L("shelf.unlock") : L("shelf.lock"),
                  selected: locked, order: firstOrder, row: row, column: firstColumn) {
                 model.toggleShelfLock()
             }
         }
-        tool(symbol: "gearshape", label: "MBAR 设置", selected: false, order: firstOrder + toolCount - 1,
+        tool(symbol: "gearshape", label: L("shelf.settings"), selected: false, order: firstOrder + toolCount - 1,
              row: row, column: firstColumn + toolCount - 1) {
             model.showSettings?()
         }

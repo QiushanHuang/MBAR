@@ -210,8 +210,16 @@ private func scene(_ index: Int, _ phase: Double, _ sweep: Double, entering: Boo
     let fade = min(1, max(0, entering ? (sweep-278)/250 : (6-sweep)/194))
     let alpha = fade * fade * (3 - 2 * fade)
     let dy = (entering ? -13.0 : 13.0) * (1 - alpha)
-    type(scene.name,127+dy,48,.bold,alpha)
-    type(scene.preset.name,83+dy,29,.medium,0.91*alpha)
+    let language = CommandLine.arguments.dropFirst(2).first
+    let headline = language == "zh" ? scene.preset.name : scene.name
+    let detail: String
+    switch language {
+    case "en": detail = ["Gradient", "Solid color", "Diagonal", "Single ink"][index]
+    case "zh": detail = ["横向渐变", "纯色背景", "斜向渐变", "同色图标"][index]
+    default: detail = scene.preset.name
+    }
+    type(headline,127+dy,48,.bold,alpha)
+    type(detail,83+dy,29,.medium,0.91*alpha)
     for n in scenes.indices {
         draw(box(52+Double(n*38),53,29,6,3),label.withAlphaComponent(n==index ? 0.96:0.26))
     }

@@ -1,10 +1,54 @@
-# MBAR 图标工坊 · Icon Studio
+# MBAR Icon Studio · 图标工坊
 
-[中文](#中文) · [English](#english) · [Skill](../skills/mbar-icon-studio/SKILL.md) · [MCP](#mcp) · [README](../README.md)
+[English](#english) · [简体中文](#中文) · [Skill](../skills/mbar-icon-studio/SKILL.md) · [中文 Skill](../skills/mbar-icon-studio/SKILL.zh-Hans.md) · [MCP](#mcp) · [README](../README.md)
+
+## English
+
+Open **Menu Bar Apps → Icon… → Icon Studio…**. Save or cancel any pending source choice first. A recipe selects two drawings, a state rule, a motion and its trigger. It changes only the MBAR shelf. The original app still handles the menu.
+
+### From a preset to your own icon
+
+1. In **Icon Library**, hover over one of 18 presets to see its alternate state. Click a card to load it into the preview. Open **Design & Interaction** to set the weight, state, motion and period. Try **Fan** for hover rotation.
+2. Click **Draw…** beside **Off** or **On**. The first stroke on **Base** replaces a symbol or the saved source. Use **Accents** to draw over it. Add a star, dot or freehand stroke, choose a color and click **Update Preview**. Undo and redo are local to the canvas. Each layer accepts up to 16 paths and 3,072 UTF-8 bytes.
+3. Switch the preview between **Off** and **On**. Check the small and enlarged views on light and dark backgrounds. Enable **Shelf colors** to check a custom foreground.
+4. **Save to Library…** creates a named copy in **My Icons**. Search it later, rename it or replace it with the preview. You can delete it without affecting an app that already has a copy. A reference to `source` uses the destination app’s saved image.
+5. Click **Apply to Shelf**. To undo an applied design, return to **Icon… → Edit Recipe… → Restore Original…**. To share a portable design, use **Recipe → Export JSON…**.
+
+| Choose a preset | Draw an accent |
+| --- | --- |
+| ![Preset library with a filled coffee cup in the preview](images/084-en-library.png) | ![An accent layer over a cup with two contrast previews](images/084-en-canvas.png) |
+
+**What does “On” mean?** Hover and press respond to the pointer. **Local toggle** tracks successful primary actions for the current process and session. For KeepingYouAwake, choose **Sleep status**. MBAR checks the app’s own sleep-prevention helper and Accessibility hint while the shelf is open. Unknown or conflicting signals show a question mark. Reduce Motion stops movement while preserving the state change.
+
+### Fill in a prompt
+
+<p align="center"><img src="images/084-en-template.png" width="420" alt="The outline-to-fill prompt template with an editable subject, weight and tint"></p>
+
+Choose **Create with AI → Fill In a Template…**. Pick outline-to-fill, spin, swing, pulse, a static design, a notification dot, custom vectors or an animation of the saved original. Edit the subject, weight and tint. Choose **Use This Brief** and refine the text.
+
+> Draw a thin outline of a fan. Fill the blades on hover and rotate them once every three seconds. Keep the same center in both states.
+
+- **Match Keywords** uses built-in rules. A template provides a starting point even without a model. **Generate on Mac** uses Apple’s on-device model when available.
+- **Copy Prompt** includes the brief and current recipe. Review the text, give it to an assistant, then choose **Paste AI Recipe**. No screenshots or source image files are attached.
+- **Skill & MCP → Copy Skill** copies the reusable instructions. **Copy MCP Configuration** points a client at the installed application. See [MCP](#mcp) below.
+
+Six examples are ready in **Recipe → Load Example** and the [examples folder](../skills/mbar-icon-studio/examples). Try `wind` for a spin, `orbit` for a local toggle, `press-moon` for a press, `still-mountain` for a static drawing, `signal-dot` for an accent or `awake-cup` with KeepingYouAwake.
 
 ## 中文
 
 工坊把图标拆成三个可以独立修改的部分。**图形**决定画什么，**状态**决定何时换图，**动效**决定怎样动。方案只作用于 MBAR 下拉栏，不替换目标应用的资源。
+
+### 先存入图标库，再按需应用
+
+1. 「图标库」里有 18 个预设。移入看另一种状态，点按载入预览。回到「图形与交互」调整线条、状态、动效和周期。
+2. 在「关闭」或「开启」旁点「绘制…」。如果底图是系统符号或已保存的原图，在「底图」上落第一笔会替换原图。想保留它，切到「点缀」再画。可以手绘、加星星或圆点、调色、撤销和重做。每层最多 16 条路径、3,072 个 UTF-8 字节。
+3. 点「更新预览」，在浅色和深色背景上检查小图标与放大图。打开「下拉栏配色」还能检查实际主题下的颜色。
+4. 点「存入图标库…」为方案命名。「我的图标」里可以查找、改名、替换和删除，已应用给其他应用的副本不受影响。引用 `source` 的方案会使用目标应用自己的原图。
+5. 选「应用到下拉栏」才会写入当前应用的设置。需要分享时用「方案 → 导出 JSON…」。
+
+| 选择一个预设 | 在底图上加点缀 |
+| --- | --- |
+| ![咖啡杯与 18 个图标预设](images/084-zh-library.png) | ![在咖啡杯上叠加星星，预览两种背景](images/084-zh-canvas.png) |
 
 ### 从一只咖啡杯开始
 
@@ -25,9 +69,11 @@ KeepingYouAwake 的[图标文档](https://github.com/newmarcel/KeepingYouAwake/b
 
 ### 写提示词
 
-「AI 创作」有三种用法。设备支持时，「本机 AI 生成」调用 Apple 的[设备端语言模型](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel)。「本地匹配」用内置关键词识别常见图形、颜色和动作，无需联网。需要更多原创图形时，可以点「复制提示词」，交给 Codex 等 AI，复制返回的 JSON，再点「粘贴 AI 方案」。
+进入「AI 创作 → 填写模板…」，可以从填充、旋转、轻摇、呼吸、静态图标、通知圆点、自绘矢量、原图动画这 8 种模板起步。改好主体、线条粗细和颜色，再点「使用这条描述」继续编辑。「Skill 与 MCP」中可以直接复制 Skill 或 MCP 配置。
 
-![AI 创作与离线匹配入口](images/icon-studio-prompt.png)
+设备支持时，「本机 AI 生成」调用 Apple 的[设备端语言模型](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel)。「本地匹配」用内置关键词识别常见图形、颜色和动作，无需联网。需要更多原创图形时，可以点「复制提示词」，交给 Codex 等 AI，复制返回的 JSON，再点「粘贴 AI 方案」。
+
+<p align="center"><img src="images/084-zh-template.png" width="420" alt="从空心到填充的提示词模板，可以调整主体、线条和颜色"></p>
 
 **给原图添加交互**
 
@@ -43,9 +89,9 @@ KeepingYouAwake 的[图标文档](https://github.com/newmarcel/KeepingYouAwake/b
 
 复制提示词会包含描述和当前方案，MBAR 不会附上你的图像或菜单栏截图。发给外部服务前请检查内容。「本地切换」仅记录 MBAR 本次运行中成功转发的左键操作，退出或更换目标进程后重置。菜单打开成功不代表某个系统功能真的启用。
 
-### 五个可带走的例子
+### 六个可带走的例子
 
-「方案 → 导出 JSON…」保存当前设计；「导入 JSON…」读回文件。恢复原图标前可先导出备份。系统开启「减少动态效果」时，图标仍可切换，动画会停用。
+「方案 → 导出 JSON…」保存当前设计。「导入 JSON…」读回文件。恢复原图标前可先导出备份。系统开启「减少动态效果」时，图标仍可切换，动画会停用。
 
 | 文件 | 行为 |
 | --- | --- |
@@ -54,21 +100,13 @@ KeepingYouAwake 的[图标文档](https://github.com/newmarcel/KeepingYouAwake/b
 | [orbit.json](../skills/mbar-icon-studio/examples/orbit.json) | 由本地点击切换的镂空星标，开启时呼吸 |
 | [press-moon.json](../skills/mbar-icon-studio/examples/press-moon.json) | 按下时出现星月并轻摇 |
 | [still-mountain.json](../skills/mbar-icon-studio/examples/still-mountain.json) | 静态山峰与太阳，展示自绘路径 |
-
-## English
-
-Open **菜单栏应用 → 图标… → 图标工坊…**. Save or cancel any pending source choice first. A recipe selects two drawings, a state rule, an optional motion and its trigger. It changes the MBAR shelf only.
-
-- **Start with a recipe.** Open **方案 → 载入示例**. Try `wind` for hover rotation, `orbit` for a local toggle or `awake-cup` for KeepingYouAwake. Switch the preview between off and on. Click **应用到下拉栏** to apply or **恢复原图标…** to remove the recipe.
-- **Start with your own image.** Use `source` to reference artwork already saved in MBAR. Try “Keep the original image. Rotate on hover over three seconds. Leave its colors alone.” Per-state color overrides take priority.
-- **Start with a prompt.** Under **AI 创作**, use Apple’s on-device model where available, use the separate keyword matcher, or choose **复制提示词**. Give the prompt to an assistant, then paste its JSON via **粘贴 AI 方案**. Preview before applying. MBAR does not attach your screenshot or source file to the prompt.
-- **Know the signal.** A local toggle tracks successful primary actions for the current process and session. KeepingYouAwake has a dedicated read-only adapter for its own sleep-prevention helper and Accessibility hint. Unknown or conflicting signals show a question mark. Reduce Motion disables movement while preserving the state change.
+| [signal-dot.json](../skills/mbar-icon-studio/examples/signal-dot.json) | 仅在开启状态出现彩色通知点 |
 
 ## MCP
 
-「方案 → 在访达中显示 Skill」定位到随应用提供的 [SKILL.md](../skills/mbar-icon-studio/SKILL.md)。选择「复制 MCP 配置」可获取当前运行副本的准确路径。仅在你配置的客户端启动时提供标准输入输出服务，无需常驻进程、端口或 API 密钥。
+「AI 创作 → Skill 与 MCP → 在访达中显示 Skill」定位到随应用提供的[中文 Skill](../skills/mbar-icon-studio/SKILL.zh-Hans.md)。选择「复制 MCP 配置」可获取当前运行副本的准确路径。仅在你配置的客户端启动时提供标准输入输出服务，无需常驻进程、端口或 API 密钥。
 
-Use **方案 → 复制 MCP 配置** to copy a configuration for the current installation. The optional stdio server reads bundled examples and recipe text. It cannot apply a recipe, grant permissions, inspect the live desktop or read an arbitrary image file.
+Use **Create with AI → Skill & MCP → Copy MCP Configuration** to copy a configuration for the current installation. The optional stdio server reads bundled examples and recipe text. It cannot apply a recipe, grant permissions, inspect the live desktop or read an arbitrary image file.
 
 ```json
 {

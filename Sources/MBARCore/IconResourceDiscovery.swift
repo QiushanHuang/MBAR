@@ -176,8 +176,8 @@ public enum IconResourceDiscovery {
             if !result.issues.contains(message), result.issues.count < 8 { result.issues.append(message) }
         }
         func stopped() -> Bool {
-            if cancelled() { issue("扫描已取消"); return true }
-            if ProcessInfo.processInfo.systemUptime >= deadline { issue("达到扫描时间上限"); return true }
+            if cancelled() { issue(L("resources.scanCanceled")); return true }
+            if ProcessInfo.processInfo.systemUptime >= deadline { issue(L("resources.scanTimeLimitReached")); return true }
             return false
         }
         func collect(_ path: String, locator: IconLocator, read: @escaping () -> Data?) {
@@ -189,47 +189,55 @@ public enum IconResourceDiscovery {
         if FileManager.default.fileExists(atPath: root.appendingPathComponent("Assets.car").path), !stopped() {
             do {
                 let listing = try IconCatalog.list(resources: root, seconds: max(0.01, deadline - ProcessInfo.processInfo.systemUptime), maxNames: limits.maxEntries, cancelled: cancelled)
-                if !listing.complete { issue("图像资源库索引不完整") }
+                if !listing.complete { issue(L("resources.incompleteAssetCatalogIndex")) }
                 guard let revision = sourceRevision(.catalog(""), resources: root) else { throw CocoaError(.fileReadUnknown) }
                 entries += listing.assets.count
-                for asset in listing.assets where IconEvidence(path: asset.name, digest: "", transparent: false, menuSized: false).worthInspecting {
+                for asset in listing.assets {
+                    if stopped() { break }
+                    let hint = IconEvidence(path: asset.name, digest: "", transparent: false, menuSized: false,
+                                            declaredTemplate: asset.isTemplate)
+                    // assetutil can flag a template even if its name has no
+                    // conventional suffix. Excluded app and Dock assets stay out.
+                    guard !hint.excluded, hint.worthInspecting || matchesAppName(asset.name) else { continue }
                     pending.append(Pending(path: asset.name, locator: .catalog(asset.name), declaredTemplate: asset.isTemplate,
                         revision: revision, read: { IconCatalog.readImage(name: asset.name, resources: root).map { ($0.data, $0.isTemplate, $0.pointSize) } }))
                 }
-            } catch { issue("无法完整读取图像资源库（Assets.car）") }
+            } catch { issue(L("resources.couldNotFullyReadTheAsset")) }
         }
-        if let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles], errorHandler: { _, _ in issue("部分资源无法读取"); return true }) {
+        if let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles], errorHandler: { _, _ in issue(L("resources.someResourcesCouldNotBeRead")); return true }) {
             for case let url as URL in enumerator {
                 if stopped() { break }
                 entries += 1
-                guard entries <= limits.maxEntries else { issue("资源条目达到上限"); break }
-                guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else { issue("部分资源无法读取"); continue }
-                if values.isSymbolicLink == true { enumerator.skipDescendants(); issue("已跳过符号链接"); continue }
+                guard entries <= limits.maxEntries else { issue(L("resources.resourceCountLimitReached")); break }
+                guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else { issue(L("resources.someResourcesCouldNotBeRead")); continue }
+                if values.isSymbolicLink == true { enumerator.skipDescendants(); issue(L("resources.skippedASymbolicLink")); continue }
                 let normalized = url.resolvingSymlinksInPath().standardizedFileURL
-                guard normalized.path.hasPrefix(root.path + "/") else { issue("资源路径超出应用目录"); continue }
+                guard normalized.path.hasPrefix(root.path + "/") else { issue(L("resources.aResourcePathGoesOutsideThe")); continue }
                 let relative = String(normalized.path.dropFirst(root.path.count + 1))
                 if values.isDirectory == true {
                     if ["app", "framework", "bundle"].contains(url.pathExtension.lowercased()) || url.lastPathComponent == "Frameworks" { enumerator.skipDescendants(); continue }
-                    if relative.split(separator: "/").count >= 12 { enumerator.skipDescendants(); issue("目录深度达到上限") }
+                    if relative.split(separator: "/").count >= 12 { enumerator.skipDescendants(); issue(L("resources.folderDepthLimitReached")) }
                     continue
                 }
                 if url.lastPathComponent == "app.asar" {
                     guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
-                          let index = try? ASARResource.index(from: data, maxEntries: max(1, limits.maxEntries - entries)) else { issue("图标归档损坏或无法读取"); continue }
-                    if !index.complete { issue("归档扫描不完整或包含不支持的跳转") }
+                          let index = try? ASARResource.index(from: data, maxEntries: max(1, limits.maxEntries - entries)) else { issue(L("resources.iconArchiveIsDamagedOrUnreadable")); continue }
+                    if !index.complete { issue(L("resources.incompleteArchiveScanOrUnsupportedLink")) }
                     for path in index.paths { collect(path, locator: .asar(archive: relative, entry: path)) { index.extract(path) } }
                     entries += index.paths.count
                 } else { collect(relative, locator: .file(relative)) { readImage(url) } }
             }
-        } else { issue("无法读取应用资源目录") }
-        pending.sort {
-            if $0.evidence.score != $1.evidence.score { return $0.evidence.score > $1.evidence.score }
-            return $0.locator.label < $1.locator.label
+        } else { issue(L("resources.couldNotReadTheAppS")) }
+        // Tokenization includes Unicode and regex work. Score once per asset,
+        // so sorting large catalogs does not consume the decode deadline.
+        let ranked = pending.map { (candidate: $0, score: $0.evidence.score) }.sorted {
+            if $0.score != $1.score { return $0.score > $1.score }
+            return $0.candidate.locator.label < $1.candidate.locator.label
         }
-        if pending.count > limits.maxCandidates { issue("候选数量达到上限，已优先读取菜单图标") }
-        for candidate in pending.prefix(max(0, limits.maxCandidates)) {
+        if pending.count > limits.maxCandidates { issue(L("resources.candidateLimitReachedMenuBarIcons")) }
+        for (candidate, _) in ranked.prefix(max(0, limits.maxCandidates)) {
             if stopped() { break }
-            guard let payload = candidate.read(), let image = IconImageDecoder.decode(payload.data, path: candidate.path, resourcePointSize: payload.size) else { issue("部分候选无法读取或解码"); continue }
+            guard let payload = candidate.read(), let image = IconImageDecoder.decode(payload.data, path: candidate.path, resourcePointSize: payload.size) else { issue(L("resources.someCandidatesCouldNotBeRead")); continue }
             // App-name-only hints are manual candidates, and only for small transparent artwork.
             if !candidate.evidence.worthInspecting && (!image.menuSized || !image.transparent) { continue }
             let bytes = payload.data
@@ -239,12 +247,15 @@ public enum IconResourceDiscovery {
             let family = image.width % scale == 0 && image.height % scale == 0
                 ? "\(base):\(image.width / scale)x\(image.height / scale):\(image.previewDigest)" : nil
             let evidence = IconEvidence(path: candidate.path, digest: IconDigest.sha256(bytes), transparent: image.transparent,
-                menuSized: image.menuSized, family: family, declaredTemplate: candidate.declaredTemplate || payload.template)
+                menuSized: image.menuSized, family: family, declaredTemplate: candidate.declaredTemplate || payload.template,
+                compactGlyph: image.width <= 72 && image.height <= 72)
             result.candidates.append(IconCandidate(locator: candidate.locator, evidence: evidence, image: image, sourceRevision: candidate.revision))
         }
         _ = stopped()
+        let scores = Dictionary(result.candidates.map { ($0.id, $0.evidence.score) }, uniquingKeysWith: max)
         result.candidates.sort {
-            if $0.evidence.score != $1.evidence.score { return $0.evidence.score > $1.evidence.score }
+            let left = scores[$0.id] ?? 0, right = scores[$1.id] ?? 0
+            if left != right { return left > right }
             let firstFamily = $0.evidence.family ?? $0.id, secondFamily = $1.evidence.family ?? $1.id
             if firstFamily != secondFamily { return firstFamily < secondFamily }
             if $0.image.width != $1.image.width { return $0.image.width > $1.image.width }

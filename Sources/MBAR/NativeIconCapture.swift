@@ -24,14 +24,69 @@ struct NativeIconBatch {
 
     static func capture(_ item: MenuItem) async throws -> PreparedNativeIcon {
         func failure(_ text: String) -> NSError { NSError(domain: "MBAR.NativeIcon", code: 1, userInfo: [NSLocalizedDescriptionKey: text]) }
-        guard AXIsProcessTrusted() else { throw failure("需要辅助功能权限来确认原生图标的位置。") }
+        guard AXIsProcessTrusted() else { throw failure(L("snapshot.allowAccessibilityToVerifyTheIcon")) }
         let discovery = MenuDiscovery()
-        let batch = try await sample([item], frames: { await discovery.visibleFrames($0) },
-                                      capture: { await IconCapture().capture($0) })
+        let batch = try await readVisible([item], discovery: discovery, preferredDisplay: nil, purpose: .snapshot)
         guard let prepared = batch.icons[item.id]?.snapshot() else {
-            throw failure(batch.failure ?? "未取得完整原生图标，请重试。")
+            throw failure(batch.failure ?? L("snapshot.couldNotCaptureTheEntireIcon"))
         }
         return prepared
+    }
+
+    /// The primary display may have a dimmed menu bar. Recompute the
+    /// application's active display every pass, including after a Space switch.
+    static func displayOrder(preferred: CGRect?) -> [CGRect] {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(UInt32(ids.count), &ids, &count) == .success else { return [] }
+        let connected = ids.prefix(Int(count)).map { CGDisplayBounds($0) }
+        let active = (NSScreen.main?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)
+            .map { CGDisplayBounds($0.uint32Value) }
+        var result: [CGRect] = []
+        for display in [active, preferred].compactMap({ $0 }) + connected
+            where connected.contains(display) && !result.contains(display) {
+            result.append(display)
+        }
+        return result
+    }
+
+    static func readVisible(_ items: [MenuItem], discovery: MenuDiscovery, preferredDisplay: CGRect?,
+                            purpose: IconCapture.Purpose) async throws -> NativeIconBatch {
+        try await acrossDisplays(items, displays: displayOrder(preferred: preferredDisplay)) { pending, display in
+            try await sample(pending, frames: {
+                await discovery.visibleFrames($0, display: display)
+            }, capture: { await IconCapture().capture($0, purpose: purpose) })
+        }
+    }
+
+    /// Never transfer a rectangle between screens. Each attempt verifies
+    /// identity and geometry from scratch. Keep valid results and retry only
+    /// missing or rejected crops, without relaxing the dimming threshold.
+    static func acrossDisplays(_ items: [MenuItem], displays: [CGRect],
+                               read: ([MenuItem], CGRect) async throws -> NativeIconBatch) async throws -> NativeIconBatch {
+        var pending = items
+        var combined = NativeIconBatch()
+        var firstError: Error?
+        for display in displays {
+            try Task.checkCancellation()
+            guard !pending.isEmpty else { break }
+            do {
+                let batch = try await read(pending, display)
+                try Task.checkCancellation()
+                for item in pending {
+                    if let image = batch.icons[item.id] { combined.icons[item.id] = image }
+                }
+                if combined.failure == nil { combined.failure = batch.failure }
+                pending.removeAll { combined.icons[$0.id] != nil }
+            } catch {
+                try Task.checkCancellation()
+                if error is CancellationError || ScreenCaptureAccess.isPermissionDenied(error) { throw error }
+                if firstError == nil { firstError = error }
+            }
+        }
+        if !combined.icons.isEmpty { combined.failure = nil }
+        else if let firstError { throw firstError }
+        return combined
     }
 
     /// Snapshot an entire batch once. Accept each crop only if the same item occupied
@@ -50,24 +105,24 @@ struct NativeIconBatch {
         try Task.checkCancellation()
         let first = await frames(items)
         try Task.checkCancellation()
-        guard !first.isEmpty else { return NativeIconBatch(failure: "图标当前不可见或位置不明确。请先让图标在系统菜单栏中可见。") }
+        guard !first.isEmpty else { return NativeIconBatch(failure: L("snapshot.theIconIsHiddenOrIts")) }
         try await Task.sleep(nanoseconds: 100_000_000)
         let stable = unchanged(first, await frames(first))
         try Task.checkCancellation()
-        guard !stable.isEmpty else { return NativeIconBatch(failure: "菜单栏位置仍在变化，稳定后可重试。") }
+        guard !stable.isEmpty else { return NativeIconBatch(failure: L("snapshot.theMenuBarIsStillMoving")) }
         let captured = await capture(stable)
         try Task.checkCancellation()
         if let error = captured.error { throw error }
         let final = unchanged(stable, await frames(stable))
         try Task.checkCancellation()
-        guard !final.isEmpty else { return NativeIconBatch(failure: "采样期间菜单栏布局发生变化，请重试。") }
+        guard !final.isEmpty else { return NativeIconBatch(failure: L("snapshot.theMenuBarChangedDuringCapture")) }
         let crops = final.compactMap { item -> (String, CGImage, CGSize)? in
             guard let image = captured.images[item.id],
                   let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
             return (item.id, cg, image.size)
         }
         let result = try await validate(crops)
-        return NativeIconBatch(icons: result, failure: result.isEmpty ? captured.failure ?? "图像可能被遮挡、裁切或淡化，请检查菜单栏再试。" : nil)
+        return NativeIconBatch(icons: result, failure: result.isEmpty ? captured.failure ?? L("snapshot.theIconMayBeCoveredClipped") : nil)
     }
 
     // Leave NSImage on the main actor. The per-pixel work uses only immutable

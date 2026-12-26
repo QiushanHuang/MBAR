@@ -3,10 +3,15 @@ import MBARCore
 import SwiftUI
 
 enum PreviewBackground: String, CaseIterable {
-    case desktop = "风景"
-    case light = "浅色"
-    case dark = "深色"
-    case split = "对照"
+    case desktop, light, dark, split
+    var title: String {
+        switch self {
+        case .desktop: return L("scene.scenery")
+        case .light: return L("scene.light")
+        case .dark: return L("scene.dark")
+        case .split: return L("scene.compare")
+        }
+    }
 }
 
 struct ShelfAppearancePreview: View {
@@ -32,8 +37,8 @@ struct ShelfAppearancePreview: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.09)))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("下拉栏材质预览")
-        .accessibilityValue(model.shelfAppearance.material.title + "，" + background.rawValue)
+        .accessibilityLabel(L("scene.shelfMaterialPreview"))
+        .accessibilityValue(model.shelfAppearance.material.title + L("punctuation.comma") + background.title)
     }
 
     private func preview(width: CGFloat) -> some View {

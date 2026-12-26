@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Icon Studio" width="123" height="32" viewBox="0 0 123 32">
+  <title>Icon Studio</title>
+  <rect x=".5" y=".5" width="122" height="31" rx="9" fill="#1B3442" stroke="#314F5B"/>
+  <g transform="translate(11 7)" stroke="#75E3D4" fill="none" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M7.6 2 9 7.9l5 1.5-5 1.5-1.4 5.4-1.5-5.4-5-1.5 5-1.5Z"/><path d="M14 1v4m-2-2h4"/></g>
+  <text x="72.5" y="21" text-anchor="middle" fill="#F7FEFF" font-size="13" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,PingFang SC,Microsoft YaHei,sans-serif">Icon Studio</text>
+</svg>

@@ -32,7 +32,7 @@ id MBARCreateAssertion(NSArray<NSString *> *allowedBundles, void (^completion)(N
         activate(handle, NSSelectorFromString(@"activateWithConfiguration:completionHandler:"), config, completion);
         return handle;
     } @catch (NSException *exception) {
-        completion([NSError errorWithDomain:@"MBAR" code:1 userInfo:@{NSLocalizedDescriptionKey: exception.reason ?: @"菜单栏接口调用失败"}]);
+        completion([NSError errorWithDomain:@"MBAR.Bridge" code:1 userInfo:@{NSLocalizedDescriptionKey: exception.reason ?: NSLocalizedString(@"hiding.failed", nil)}]);
         return nil;
     }
 }

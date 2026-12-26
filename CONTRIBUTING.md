@@ -15,12 +15,15 @@ swift test -c release
 Keep verified menu-bar resource adapters explicit. Label heuristic matches and
 user-imported images separately; incomplete or ambiguous scans must not auto-select.
 Do not substitute application icons for missing menu artwork or execute another
-app's binary. Passive refresh must never change visibility. Only an explicitly
-requested snapshot or batch fill may reveal a collected app, one at a time.
-Restore hiding on success, cancellation and failure. Use ScreenCaptureKit's
+app's binary. Passive refresh must never change visibility. A requested snapshot or batch fill
+may reveal one collected app at a time. Live on Open requires explicit per-app consent
+and a visible shelf. Restore hiding when the shelf closes or access is denied.
+Keep always-hidden apps out of both flows. Use ScreenCaptureKit's
 result as the authority; a negative preflight alone must not block that request.
 Include focused tests for resource parsers or policy changes. Private API
 and physical multi-display behavior require manual checks beyond unit tests.
+
+Add new interface text to both language catalogs in `Sources/MBARCore/Resources`. Keep stored IDs and user-owned names independent of translated labels. `LocalizationTests` checks both catalogs and their format arguments.
 
 Submit a pull request with the problem, change, validation and remaining limits.
 Contributions are distributed under the project's GPL-3.0 license; preserve all
@@ -33,10 +36,12 @@ upstream notices. See [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 图标适配需明确来源，区分已验证适配、自动匹配、用户选择和自定义图片。
 扫描不完整或候选歧义时不能自动采用；不用应用 logo 自动替代菜单图标、不执行其他应用的二进制。
-被动刷新不得改变可见性。只有用户明确发起的单项快照或批量补全可以逐个临时显示指定的收纳应用，
-成功、取消或失败后均须恢复隐藏。以 ScreenCaptureKit 的实际结果判断授权，
+被动刷新不得改变可见性。用户发起的单项快照和批量补全可以逐个临时显示指定的收纳应用，
+成功、取消或失败后均须恢复隐藏。「打开时显示并刷新」需逐项确认，只在下拉栏打开期间生效，
+收起或权限被拒时恢复隐藏。「始终隐藏」的应用不参与这两类刷新。以 ScreenCaptureKit 的实际结果判断授权，
 不能仅凭旧预检值阻断请求。资源解析和策略变更需提供针对性测试；
 私有接口及真实多显示器行为仍需手动验证。PR 请说明问题、修改、验证及限制。
+新增界面文案需同步维护 `Sources/MBARCore/Resources` 中的英文和简体中文表。持久化标识与用户自定义名称独立于显示语言。`LocalizationTests` 会核对文案与格式参数。
 贡献采用项目的 GPL-3.0 许可，并保留上游署名。
 
 ## Local test fixtures / 本地测试素材

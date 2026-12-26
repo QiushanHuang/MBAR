@@ -49,10 +49,10 @@ enum NativeReadError: LocalizedError {
     case busy, changed, unsettled, restore
     var errorDescription: String? {
         switch self {
-        case .busy: return "请等待菜单关闭或当前布局操作完成。"
-        case .changed: return "应用或图标位置已变化，请刷新后再试。"
-        case .unsettled: return "菜单栏未能稳定显示这个图标，已取消读取。"
-        case .restore: return "无法确认隐藏状态已恢复。请在设置中检查，或选择“显示全部图标”后重新启用隐藏。"
+        case .busy: return L("reveal.waitForTheMenuToClose")
+        case .changed: return L("reveal.theAppOrIconPositionChanged")
+        case .unsettled: return L("reveal.captureCanceledBecauseTheIconDid")
+        case .restore: return L("reveal.couldNotConfirmThatHidingResumed")
         }
     }
 }

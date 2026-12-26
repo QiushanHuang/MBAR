@@ -9,6 +9,7 @@ struct NativeFillView: View {
     @State private var targets: [MenuItem] = []
     @State private var selected: Set<String> = []
     @State private var results: [String: String] = [:]
+    @State private var completed = Set<String>()
     @State private var active: String?
     @State private var task: Task<Void, Never>?
     @State private var notice: String?
@@ -16,15 +17,15 @@ struct NativeFillView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("补全原生图标").font(.title2.bold())
-            Text("按顺序读取所选应用的菜单栏图标，自动保存可用快照。已收纳的图标会逐个临时显示，读取后恢复隐藏。需要屏幕录制权限。")
+            Text(L("batch.captureMissingIcons")).font(.title2.bold())
+            Text(L("batch.capturesSelectedIconsOneAtA"))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             List(targets, id: \.id) { item in
                 HStack {
                     Toggle(item.name, isOn: Binding(get: { selected.contains(item.id) }, set: { enabled in
                         if enabled { selected.insert(item.id) } else { selected.remove(item.id) }
                     })).toggleStyle(.checkbox)
-                        .disabled(task != nil || results[item.id] == "已保存")
+                        .disabled(task != nil || completed.contains(item.id))
                     Spacer()
                     if active == item.id { ProgressView().controlSize(.small) }
                     if let result = results[item.id] {
@@ -36,20 +37,20 @@ struct NativeFillView: View {
             if let notice { Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 if needsPermission {
-                    Button("屏幕录制设置") { ScreenCaptureAccess.shared.openSettings() }
+                    Button(L("batch.screenRecordingSettings")) { ScreenCaptureAccess.shared.openSettings() }
                 }
                 Spacer()
                 if let task {
-                    Button("停止读取") { task.cancel() }.keyboardShortcut(.cancelAction)
+                    Button(L("batch.stopCapture")) { task.cancel() }.keyboardShortcut(.cancelAction)
                 } else {
-                    Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction)
-                    Button("读取并保存（\(selected.count)）") { start() }
+                    Button(L("common.close")) { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button(L("batch.captureSave0", selected.count)) { start() }
                         .disabled(selected.isEmpty)
                         .buttonStyle(.borderedProminent).tint(Color.mbarAccent)
                 }
             }
         }
-        .padding(22).frame(width: 470, height: 414)
+        .padding(22).frame(width: AppLanguage.current == .english ? 548 : 470, height: 414)
         .interactiveDismissDisabled(task != nil)
         .onAppear {
             targets = model.missingNativeItems
@@ -73,7 +74,7 @@ struct NativeFillView: View {
             var saved = 0
             let pending = targets.filter { selected.contains($0.id) }
             for item in pending {
-                guard !Task.isCancelled else { notice = "已停止，本次保存 \(saved) 个图标。"; return }
+                guard !Task.isCancelled else { notice = L("batch.stoppedIconsSaved0", saved); return }
                 active = item.id
                 results[item.id] = nil
                 do {
@@ -82,22 +83,23 @@ struct NativeFillView: View {
                     try Task.checkCancellation()
                     guard canFill(item) else { throw NativeReadError.changed }
                     try model.iconLibrary.saveNative(preview, mode: preview.prepared.mode, bundle: item.bundle)
-                    results[item.id] = "已保存"
+                    completed.insert(item.id)
+                    results[item.id] = L("common.saved")
                     selected.remove(item.id)
                     saved += 1
                 } catch is CancellationError {
-                    notice = "已停止，本次保存 \(saved) 个图标。"
+                    notice = L("batch.stoppedIconsSaved0", saved)
                     return
                 } catch {
                     needsPermission = ScreenCaptureAccess.isPermissionDenied(error)
-                    results[item.id] = needsPermission ? "需要屏幕录制权限" : error.localizedDescription
+                    results[item.id] = needsPermission ? L("batch.screenRecordingPermissionRequired") : error.localizedDescription
                     if needsPermission || error is NativeReadError {
-                        notice = "已暂停，本次保存 \(saved) 个图标。"
+                        notice = L("batch.pausedIconsSaved0", saved)
                         return
                     }
                 }
             }
-            notice = "本次保存 \(saved) / \(pending.count) 个图标。"
+            notice = L("batch.saved0Of1Icons", saved, pending.count)
         }
     }
 }

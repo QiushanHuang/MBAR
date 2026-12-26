@@ -46,7 +46,12 @@ import SwiftUI
         for name in [recipe.off,recipe.on] {
             if name == "source" && !recipe.usesSource { continue }
             guard image(name, weight: recipe.weight, source: source) != nil else {
-                throw IconRecipe.Invalid(name == "source" ? "请先保存来源图标，或改用系统符号。" : "图形不可用，请检查符号名或绘图路径。")
+                throw IconRecipe.Invalid(name == "source" ? L("artwork.saveASourceIconFirstOr") : L("artwork.artworkUnavailableCheckTheSymbolName"))
+            }
+        }
+        for layer in [recipe.offOverlay, recipe.onOverlay].compactMap({ $0 }) {
+            guard image(layer, weight: recipe.weight, source: nil) != nil else {
+                throw IconRecipe.Invalid(L("canvas.empty"))
             }
         }
     }
@@ -95,8 +100,22 @@ struct WorkshopGlyph: View {
         let base = name != "source" && style.mode == .original
             ? ShelfItemStyle(mode: .foreground, opacity: style.opacity) : style
         let applied = color.map { ShelfItemStyle(mode: .custom, tint: $0, opacity: style.opacity) } ?? base
-        ShelfItemGlyph(image: image, appearance: appearance, style: applied,
-                       preserveOriginal: name == "source" && preserveOriginal,
-                       motion: WorkshopMotion(effect: effect, seconds: recipe.seconds))
+        let motion = WorkshopMotion(effect: effect, seconds: recipe.seconds)
+        if let active, let path = active ? recipe.onOverlay : recipe.offOverlay,
+           let layer = WorkshopArtwork.image(path, weight: recipe.weight, source: nil) {
+            let tint = (active ? recipe.onOverlayColor : recipe.offOverlayColor).flatMap(ShelfTint.init(hex:))
+            let fallback = applied.mode == .original ? ShelfItemStyle(mode: .foreground, opacity: style.opacity) : applied
+            let layerStyle = tint.map { ShelfItemStyle(mode: .custom, tint: $0, opacity: style.opacity) } ?? fallback
+            let cutout = tint != nil && applied.resolving(appearance).samplesBackground ? layer : nil
+            ZStack {
+                ShelfItemGlyph(image: image, appearance: appearance, style: applied,
+                               preserveOriginal: name == "source" && preserveOriginal, motion: motion, cutout: cutout)
+                ShelfItemGlyph(image: layer, appearance: appearance, style: layerStyle,
+                               preserveOriginal: false, motion: motion)
+            }
+        } else {
+            ShelfItemGlyph(image: image, appearance: appearance, style: applied,
+                           preserveOriginal: name == "source" && preserveOriginal, motion: motion)
+        }
     }
 }
