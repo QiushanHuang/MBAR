@@ -55,6 +55,9 @@ struct NativeFillView: View {
         }
         .padding(22).frame(width: AppLanguage.current == .english ? 548 : 470, height: 414)
         .interactiveDismissDisabled(task != nil)
+        // Completed entries have already been saved. Waiting for screen
+        // access must not prevent macOS from relaunching this application.
+        .background(CaptureSheetTermination(protectsEdits: false).frame(width: 0, height: 0))
         .onAppear {
             targets = model.missingNativeItems
             selected = Set(targets.map(\.id))

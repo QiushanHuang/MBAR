@@ -611,6 +611,9 @@
 "resources.skippedASymbolicLink" = "Skipped a symbolic link";
 "resources.someCandidatesCouldNotBeRead" = "Some candidates could not be read or decoded";
 "resources.someResourcesCouldNotBeRead" = "Some resources could not be read";
+"restart.blocked" = "MBAR couldn’t quit. Close other dialogs and try again.";
+"restart.failed" = "Couldn’t start a new copy of MBAR. %1$@";
+"restart.saveFirst" = "Save or discard the current icon preview before restarting.";
 "reveal.captureCanceledBecauseTheIconDid" = "Capture canceled because the icon did not settle in the menu bar.";
 "reveal.couldNotConfirmThatHidingResumed" = "Could not confirm that hiding resumed. Check Settings, or choose Show All Icons and enable hiding again.";
 "reveal.theAppOrIconPositionChanged" = "The app or icon position changed. Refresh and try again.";

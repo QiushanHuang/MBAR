@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.7](docs/releases/v0.8.7.md#english) — 2026-12-26
+
+Build 36 · Restart after granting Screen Recording access.
+
+- Fixed the alert sound and blocked quit when macOS asked to reopen MBAR with the icon or batch sheet still open.
+- **Restart MBAR** now launches a single replacement after the quit request reaches the app delegate. The replacement waits for the previous process before reopening the icon settings. If the launch fails, MBAR stays open and displays the error.
+- Unsaved previews and active edits remain protected. Save or discard changes before restarting.
+
 ## [0.8.6](docs/releases/v0.8.6.md#english) — 2026-12-26
 
 Build 35 · A drag guide for Screen Recording access.
@@ -149,6 +157,14 @@ artwork, limited adapters and physical-display compatibility limits are document
 in the README. Local prototype versions before 0.4.0 were not GitHub releases.
 
 ## 中文
+
+### [0.8.7](docs/releases/v0.8.7.md#中文) — 2026-12-26
+
+构建 36 · 修复录屏授权后重启失败。
+
+- 修复图标设置或批量补全窗口阻止系统退出，导致点「退出并重新打开」时响提示音却没有重启的问题。
+- 应用内「重启 MBAR」在系统将退出请求交给应用后才启动接替进程。新进程等旧进程退出，再返回原图标页。启动失败时保留当前窗口并说明原因。
+- 未保存的预览和正在进行的编辑继续受保护。请先保存或放弃本次修改再重启。
 
 ### [0.8.6](docs/releases/v0.8.6.md#中文) — 2026-12-26
 

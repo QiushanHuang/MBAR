@@ -22,11 +22,17 @@ struct IconSettingsView: View {
     @State private var mode: IconDisplayMode = .original
     @State private var working = false
     @State private var message: String?
+    @State private var restartProblem: String?
     @State private var confirmsReset = false
     @State private var confirmsDismiss = false
     @State private var confirmsUndo = false
-    @StateObject private var captureGuide = CaptureGuideSession()
+    @StateObject var captureGuide = CaptureGuideSession()
+    var relauncher: AppRelauncher? = AppRelauncher.available ? .shared : nil
     @State private var resetDetails = ""
+    private var protectsEdits: Bool {
+        hasDraft || workshopOpen || editingStyle || confirmsReset || confirmsDismiss || confirmsUndo
+            || (working && readTask == nil)
+    }
     private var needsReveal: Bool { model?.shouldRevealForCapture(bundle) == true }
     private var entry: IconEntry { library.entry(bundle) }
     private var hasDraft: Bool { selected != nil || imported != nil || native != nil }
@@ -175,12 +181,18 @@ struct IconSettingsView: View {
                     HStack {
                         Button(L("recording.showGuide"), action: captureGuide.reopen)
                         Button(L("icon.retryCapture"), action: captureNative).disabled(working)
-                        if AppRelauncher.available {
+                        if let relauncher {
                             Button(L("icon.restartMBAR")) {
-                                do { try AppRelauncher.restart(iconBundle: bundle) }
-                                catch { message = error.localizedDescription }
-                            }.disabled(working)
+                                restartProblem = nil
+                                relauncher.restart(iconBundle: bundle) { restartProblem = $0 }
+                            }.disabled(working || protectsEdits)
                         }
+                    }
+                    if hasDraft {
+                        Text(L("restart.saveFirst")).font(.caption).foregroundStyle(.secondary)
+                    } else if let restartProblem {
+                        Text(restartProblem).font(.caption).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }.padding(10).settingsGroup()
             }
@@ -237,6 +249,7 @@ struct IconSettingsView: View {
             }
         }.padding(22).frame(width: AppLanguage.current == .english ? 660 : 600)
             .interactiveDismissDisabled(hasDraft || working)
+            .background(CaptureSheetTermination(protectsEdits: protectsEdits).frame(width: 0, height: 0))
             .onAppear { library.scanCandidates(bundle) }
             .onDisappear {
                 readTask?.cancel()
@@ -350,6 +363,7 @@ struct IconSettingsView: View {
         guard !working, readTask == nil else { return }
         working = true
         message = nil
+        restartProblem = nil
         readStage = .checking
         readTask = Task { @MainActor in
             defer { working = false; readTask = nil; readStage = nil }

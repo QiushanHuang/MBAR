@@ -611,6 +611,9 @@
 "resources.skippedASymbolicLink" = "已跳过符号链接";
 "resources.someCandidatesCouldNotBeRead" = "部分候选无法读取或解码";
 "resources.someResourcesCouldNotBeRead" = "部分资源无法读取";
+"restart.blocked" = "MBAR 未能退出。请先关闭其他对话框，再点重启。";
+"restart.failed" = "无法重新打开 MBAR。%1$@";
+"restart.saveFirst" = "请先保存或放弃当前图标预览，再重启 MBAR。";
 "reveal.captureCanceledBecauseTheIconDid" = "菜单栏未能稳定显示这个图标，已取消读取。";
 "reveal.couldNotConfirmThatHidingResumed" = "无法确认隐藏状态已恢复。请在设置中检查，或选择“显示全部图标”后重新启用隐藏。";
 "reveal.theAppOrIconPositionChanged" = "应用或图标位置已变化，请刷新后再试。";

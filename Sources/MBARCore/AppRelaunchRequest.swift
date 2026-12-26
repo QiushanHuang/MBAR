@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 public struct AppRelaunchRequest: Equatable {
     public let parentPID: Int32
@@ -14,5 +15,17 @@ public struct AppRelaunchRequest: Equatable {
                   bundle.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }) else { return nil }
             iconBundle = bundle
         } else { iconBundle = nil }
+    }
+
+    /// Do not register a second status item while the previous copy is
+    /// releasing its visibility assertion. Only ESRCH proves it has exited.
+    public func waitForParent(timeout: TimeInterval = 6) -> Bool {
+        guard parentPID != getpid() else { return false }
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        while kill(parentPID, 0) == 0 || errno != ESRCH {
+            if ProcessInfo.processInfo.systemUptime >= deadline { return false }
+            usleep(50_000)
+        }
+        return true
     }
 }

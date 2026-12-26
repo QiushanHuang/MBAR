@@ -9,11 +9,8 @@ if CommandLine.arguments.dropFirst().first == "--icon-mcp" {
     exit(0)
 }
 
-if let request = AppRelaunchRequest(arguments: CommandLine.arguments) {
-    let deadline = ProcessInfo.processInfo.systemUptime + 6
-    func parentIsAlive() -> Bool { kill(request.parentPID, 0) == 0 || errno == EPERM }
-    while parentIsAlive(), ProcessInfo.processInfo.systemUptime < deadline { usleep(50_000) }
-    if parentIsAlive() { exit(75) }
+if let request = AppRelaunchRequest(arguments: CommandLine.arguments), !request.waitForParent() {
+    exit(75)
 }
 
 #if DEBUG

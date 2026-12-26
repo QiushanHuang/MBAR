@@ -112,6 +112,8 @@ final class SettingsWindowTests: XCTestCase {
             let sheet = try XCTUnwrap(window.attachedSheet)
             try await Task.sleep(for: .milliseconds(350))
             XCTAssertTrue(sheet.firstResponder === sheet, "Opening the icon sheet should leave buttons unfocused")
+            XCTAssertFalse(sheet.preventsApplicationTerminationWhenModal,
+                           "A clean icon sheet must allow the system's Quit & Reopen request")
             sheet.selectNextKeyView(nil)
             XCTAssertTrue(sheet.firstResponder is NSView, "Keyboard navigation remains available on demand")
         }

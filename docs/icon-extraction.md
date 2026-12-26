@@ -6,6 +6,7 @@
 
 MBAR discovers accessibility items, then resolves their artwork separately. On macOS 27, a readable button can still have no pixels of its own while hidden. The shelf uses manual choices, known adapters, ranked local resources and optional native captures. It does not execute other apps’ code or pass off a generic application logo as the menu icon.
 
+- **Restart after access changes.** With the icon picker or batch window open, you can use the system’s **Quit & Reopen**. **Restart MBAR** in the icon window asks AppKit to quit and starts one replacement after the quit request reaches the app. The new copy waits for the previous process to exit, then returns to the selected app’s icon. Save or discard pending edits before restarting.
 - **Recording access.** An actual ScreenCaptureKit denial during a manual request opens System Settings and a draggable guide once. Drag the running MBAR app from the floating panel or the original sheet. You can reopen it with **Screen Recording Guide…** in the menu bar. A negative preflight alone never blocks capture. A cancelled operation, an ordinary error or a passive refresh cannot trigger this guide.
 - **One-time capture.** In **Icon…**, click **Capture Native Icon** or **Reveal and Capture**. MBAR checks capture access before temporarily allowing the selected app. This includes an app set to Always Hide only when you request it individually. If the item is still absent, MBAR looks for a system overflow control and closes only the expansion it initiated. Check the preview before clicking **Use Snapshot**. Batch fill and Live on Open continue to exclude Always Hide.
 - **Refresh.** In Menu Bar Apps, ⌘R requests fresh discovery and a new lookup for automatic matches. Another request during a scan queues a follow-up pass. Ambiguous candidates require a choice. Manually assigned images are preserved.
@@ -14,6 +15,10 @@ MBAR discovers accessibility items, then resolves their artwork separately. On m
 - **No live pixels.** Some apps expose a current percentage or transfer rate through Accessibility. Others need a saved icon or a design from [Icon Studio](icon-studio.md#english). A static snapshot alone cannot track app state.
 
 ## 中文
+
+### 0.8.7 的授权后重启
+
+图标设置或批量补全窗口打开时，系统的「退出并重新打开」可以正常执行。使用窗口里的「重启 MBAR」时，只有系统把退出请求交给应用后，MBAR 才启动接替进程。新进程等待旧进程退出，再返回原图标页。未保存的图标预览仍受保护，重启前请先保存或放弃。
 
 ### 0.8.6 的录屏授权向导
 

@@ -101,6 +101,9 @@ final class ShelfPanel: NSPanel {
         if shelf?.isVisible == true { return true }
         showSettings(); return true
     }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        AppRelauncher.shared.shouldTerminate()
+    }
     func applicationWillTerminate(_ notification: Notification) {
         liveIcons.stop(model: model)
         model.shutdown()
