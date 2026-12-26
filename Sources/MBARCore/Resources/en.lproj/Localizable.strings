@@ -258,7 +258,7 @@
 "icon.cancelScan" = "Cancel Scan";
 "icon.captureCanceled" = "Capture canceled";
 "icon.captureNativeIcon" = "Capture Native Icon";
-"icon.captureTheVisibleMenuBarIcon" = "Capture the visible menu bar icon as a static image. Requires Screen Recording permission.";
+"icon.captureTheVisibleMenuBarIcon" = "Finds the icon across displays and expands the system overflow if needed. Requires Screen Recording. Review the preview before saving.";
 "icon.capturedAt" = "Captured";
 "icon.chooseIcon01" = "Choose icon %1$@%2$@";
 "icon.closingNowWillDiscardTheCurrent" = "Closing now will discard the current selection.";
@@ -285,7 +285,7 @@
 "icon.noMatchingIconsFoundImportAnDetail" = "No matching icons found. Import an image to continue.";
 "icon.noOtherIconsFound" = "No other icons found";
 "icon.notSelected" = "Not selected";
-"icon.onlyThisAppAppearsTemporarilyHiding" = "Only this app appears temporarily. Hiding resumes after capture. Review the snapshot before saving it. Requires Screen Recording permission.";
+"icon.onlyThisAppAppearsTemporarilyHiding" = "Briefly shows this app, even if set to Always Hide. MBAR restores hiding after reading the icon. Requires Screen Recording. You choose whether to save the preview.";
 "icon.originalColors" = "Original colors";
 "icon.previewUnsaved" = "Preview · Unsaved";
 "icon.recipePreview" = "Preview the saved design on light and dark backgrounds and in your shelf colors. Switching this preview leaves the original app unchanged.";
@@ -568,6 +568,16 @@
 "punctuation.comma" = ", ";
 "punctuation.question" = "?";
 "punctuation.separator" = " · ";
+"read.capturing" = "Capturing the icon…";
+"read.checking" = "Checking access…";
+"read.expanding" = "Checking hidden menu bar items…";
+"read.locating" = "Locating the menu bar item…";
+"read.overflowRestore" = "Could not close the expanded menu bar. Use the system arrow to collapse it.";
+"read.preview" = "Native snapshot · Not saved";
+"read.ready" = "Captured · Review before saving";
+"read.restoring" = "Restoring the menu bar…";
+"read.revealing" = "Showing the original icon…";
+"read.unavailable" = "macOS did not provide a visible icon. Check that this app’s menu bar item is enabled in the app and in System Settings → Menu Bar. Then try again.";
 "recipe.doNotUseKeepAwakeAToggle" = "Do not use keepAwake. A toggle tracks successful primary clicks in MBAR, not the external app’s state.";
 "recipe.enterASystemSymbolNameSource" = "Enter a system symbol name, source or a draw: path.";
 "recipe.forKeepingYouAwakeUseKeepAwakeToFollow" = "For KeepingYouAwake, use keepAwake to follow sleep prevention. Use an empty cup for off and a filled cup for on. MBAR handles unknown readings.";

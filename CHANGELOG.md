@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.5](docs/releases/v0.8.5.md#english) — 2026-12-26
+
+Build 34 · One-click native snapshots for hidden icons.
+
+- Individual reads temporarily reveal the chosen app even with Always Hide selected. They check permissions first, wait for a stable target and verify that hiding resumes. The category stays intact. Batch and live reads still exclude Always Hide.
+- The capture can expand a recognized system overflow control and restore it afterward. A clipped or moving image gets a fresh sample. Single-item snapshots request just the target span.
+- Show capture progress, cancellation and a distinct unsaved preview. Remove the blue focus ring on entry to the icon sheet, retaining Tab navigation and help.
+
 ## [0.8.4](docs/releases/v0.8.4.md#english) — 2026-12-26
 
 Build 33 · English and Simplified Chinese throughout the app. Switch with the globe in Settings or the menu bar arrow. Saved names and recipe fields keep their original values.
@@ -133,6 +141,14 @@ artwork, limited adapters and physical-display compatibility limits are document
 in the README. Local prototype versions before 0.4.0 were not GitHub releases.
 
 ## 中文
+
+### [0.8.5](docs/releases/v0.8.5.md#中文) — 2026-12-26
+
+构建 34 · 一键读取隐藏图标。
+
+- 手动读取时可以临时显示指定的「始终隐藏」或「收入下拉栏」应用。先检查权限，定位后截取，恢复后核实图标已收起。分类不变，批量补全与实时刷新仍跳过「始终隐藏」。
+- 必要时尝试展开系统菜单栏的折叠区，结束后只收起本次展开的部分。图像裁切异常或位置变化时再次取样，单项快照缩小到目标所在的范围。
+- 增加读取进度、取消和未保存提示。修复打开图标窗口时自动出现的蓝色焦点框，保留键盘导航和说明按钮。
 
 ### [0.8.4](docs/releases/v0.8.4.md#中文) — 2026-12-26
 

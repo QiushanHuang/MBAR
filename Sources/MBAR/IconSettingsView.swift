@@ -7,15 +7,15 @@ struct IconSettingsView: View {
     let bundle: String
     let name: String
     let dismiss: () -> Void
-    var readWithReveal: (() async throws -> NativeIconPreview)?
     var shelfAppearance: ShelfAppearance?
     var globalScale: Double = 1
-    var workshopModel: AppModel?
+    var model: AppModel?
     @State private var workshopOpen = false
     @State private var previewOn = false
     var itemStyle: Binding<ShelfItemStyle>?
     @State private var editingStyle = false
     @State private var readTask: Task<Void, Never>?
+    @State private var readStage: NativeReadStage?
     @State private var selected: IconCandidate?
     @State private var imported: IconDecodedImage?
     @State private var native: NativeIconPreview?
@@ -27,11 +27,12 @@ struct IconSettingsView: View {
     @State private var confirmsUndo = false
     @State private var needsCaptureAuthorization = false
     @State private var resetDetails = ""
+    private var needsReveal: Bool { model?.shouldRevealForCapture(bundle) == true }
     private var entry: IconEntry { library.entry(bundle) }
     private var hasDraft: Bool { selected != nil || imported != nil || native != nil }
     // Editing the underlying source still needs an unmodified preview, even
     // when the active Studio design replaces that source completely.
-    private var recipe: IconRecipe? { hasDraft ? nil : workshopModel?.iconRecipes[bundle] }
+    private var recipe: IconRecipe? { hasDraft ? nil : model?.iconRecipes[bundle] }
     private var preview: NSImage? {
         if let native { return IconLibrary.image(native.prepared.image.png, mode: mode, pointSize: native.prepared.pointSize) }
         if let imported { return IconLibrary.image(imported.png, mode: mode, pointSize: imported.resourcePointSize) }
@@ -43,14 +44,14 @@ struct IconSettingsView: View {
             HStack(spacing: 8) {
                 Text(L("icon.iconFor0", name)).font(.title2.bold()).lineLimit(1)
                 Spacer()
-                if let workshopModel {
+                if let model {
                     Button { workshopOpen = true } label: {
-                        Label(workshopModel.iconRecipes[bundle] == nil ? L("icon.iconStudio") : L("icon.editRecipe"), systemImage: "wand.and.stars")
+                        Label(model.iconRecipes[bundle] == nil ? L("icon.iconStudio") : L("icon.editRecipe"), systemImage: "wand.and.stars")
                     }
                     .help(hasDraft ? L("icon.saveOrDiscardYourIconChoice") : L("icon.designIconStatesAndMotionOr"))
                     .disabled(working || hasDraft || entry.state == .multiple)
                     .sheet(isPresented: $workshopOpen) {
-                        IconWorkshop(model: workshopModel, bundle: bundle, name: name)
+                        IconWorkshop(model: model, bundle: bundle, name: name)
                     }
                 }
                 Button(L("common.close"), action: requestDismiss).keyboardShortcut(.cancelAction).disabled(working)
@@ -58,7 +59,8 @@ struct IconSettingsView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
-                    Text(hasDraft ? L("icon.previewUnsaved") : L("icon.currentIcon")).font(.headline)
+                    Text(native != nil ? L("read.preview") : hasDraft ? L("icon.previewUnsaved") : L("icon.currentIcon"))
+                        .font(.headline)
                     InfoButton(label: L("icon.aboutThePreviews"),
                                detail: recipe == nil ? L("icon.theFirstTwoPreviewsShowThe") : L("icon.recipePreview"))
                     if let recipe, recipe.state != .still {
@@ -116,7 +118,7 @@ struct IconSettingsView: View {
                 }
             }
 
-            if workshopModel?.iconRecipes[bundle] != nil {
+            if model?.iconRecipes[bundle] != nil {
                 Label(L("icon.aStudioRecipeIsActiveChanging"), systemImage: "wand.and.stars")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -134,12 +136,16 @@ struct IconSettingsView: View {
             }
             HStack(spacing: 8) {
                 Button(L("icon.importImage"), action: importFile).disabled(working || entry.state == .multiple)
-                Button(readWithReveal == nil ? L("icon.captureNativeIcon") : L("icon.revealAndCapture"), action: captureNative)
-                    .disabled(working || !library.canCaptureNative(bundle))
-                InfoButton(label: L("icon.aboutNativeCapture"), detail: readWithReveal == nil
-                    ? L("icon.captureTheVisibleMenuBarIcon")
-                    : L("icon.onlyThisAppAppearsTemporarilyHiding"))
-                if readTask != nil { Button(L("icon.cancelCapture")) { readTask?.cancel() } }
+                Button(action: captureNative) {
+                    Label(needsReveal ? L("icon.revealAndCapture") : L("icon.captureNativeIcon"), systemImage: "camera.viewfinder")
+                }
+                .disabled(working || !library.canCaptureNative(bundle))
+                InfoButton(label: L("icon.aboutNativeCapture"), detail: needsReveal
+                    ? L("icon.onlyThisAppAppearsTemporarilyHiding") : L("icon.captureTheVisibleMenuBarIcon"))
+                if readTask != nil {
+                    Button(L("icon.cancelCapture")) { readTask?.cancel() }
+                        .keyboardShortcut(.cancelAction)
+                }
                 Spacer()
             }
             if entry.candidates.isEmpty {
@@ -214,6 +220,12 @@ struct IconSettingsView: View {
                     }.disabled(working)
                 }
                 Spacer()
+                if let readStage {
+                    Text(readStage.title).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                } else if native != nil, message == nil {
+                    Label(L("read.ready"), systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(Color.mbarAccent).font(.callout)
+                }
                 if working { ProgressView().controlSize(.small) }
                 Button(native != nil ? L("icon.useSnapshot") : (imported == nil ? L("icon.useThisIcon") : L("icon.useCustomImage")), action: save)
                     .buttonStyle(.borderedProminent).tint(Color.mbarAccent)
@@ -328,13 +340,19 @@ struct IconSettingsView: View {
         }
     }
     private func captureNative() {
-        working = true; message = nil
+        guard !working, readTask == nil else { return }
+        working = true
+        message = nil
+        readStage = .checking
         readTask = Task { @MainActor in
-            defer { working = false; readTask = nil }
+            defer { working = false; readTask = nil; readStage = nil }
             do {
                 let result: NativeIconPreview
-                if let readWithReveal { result = try await readWithReveal() }
-                else { result = try await library.nativePreview(bundle) }
+                if let model {
+                    result = try await model.readNativePreview(bundle) { stage in readStage = stage }
+                } else {
+                    result = try await library.nativePreview(bundle)
+                }
                 try Task.checkCancellation()
                 native = result; selected = nil; imported = nil; mode = result.prepared.mode; needsCaptureAuthorization = false
             } catch is CancellationError { message = L("icon.captureCanceled") }

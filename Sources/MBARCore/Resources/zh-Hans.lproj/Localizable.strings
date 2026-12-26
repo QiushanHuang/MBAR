@@ -257,8 +257,8 @@
 "icon.cancelCapture" = "取消读取";
 "icon.cancelScan" = "取消扫描";
 "icon.captureCanceled" = "已取消读取";
-"icon.captureNativeIcon" = "读取当前原生图标";
-"icon.captureTheVisibleMenuBarIcon" = "读取系统菜单栏中当前可见的图标，需要屏幕录制权限。保存后使用静态快照。";
+"icon.captureNativeIcon" = "读取原生图标";
+"icon.captureTheVisibleMenuBarIcon" = "自动在各屏幕定位图标，必要时临时展开系统折叠区。需屏幕录制权限。预览满意后再保存。";
 "icon.capturedAt" = "采集时间";
 "icon.chooseIcon01" = "选择图标 %1$@%2$@";
 "icon.closingNowWillDiscardTheCurrent" = "当前选择尚未保存，关闭后将丢失。";
@@ -285,7 +285,7 @@
 "icon.noMatchingIconsFoundImportAnDetail" = "没有找到候选图标。可导入图片。";
 "icon.noOtherIconsFound" = "没有其他候选图标";
 "icon.notSelected" = "未选择";
-"icon.onlyThisAppAppearsTemporarilyHiding" = "只临时显示此应用，读取后恢复隐藏。需要屏幕录制权限，确认保存后才替换原图标。";
+"icon.onlyThisAppAppearsTemporarilyHiding" = "临时显示此次指定的应用，包括「始终隐藏」的项目。读取后恢复原有显隐。需屏幕录制权限，预览满意后再保存。";
 "icon.originalColors" = "保留原色";
 "icon.previewUnsaved" = "预览 · 未保存";
 "icon.recipePreview" = "预览已保存的工坊方案在浅色、深色背景和下拉栏配色下的效果。切换预览不会改变原应用的状态。";
@@ -568,6 +568,16 @@
 "punctuation.comma" = "，";
 "punctuation.question" = "？";
 "punctuation.separator" = "；";
+"read.capturing" = "正在读取图标…";
+"read.checking" = "正在检查权限…";
+"read.expanding" = "正在检查菜单栏折叠项…";
+"read.locating" = "正在定位菜单栏图标…";
+"read.overflowRestore" = "未能收起系统展开的菜单栏，请点菜单栏的折叠箭头收起。";
+"read.preview" = "原生快照 · 未保存";
+"read.ready" = "已读取，确认后再保存";
+"read.restoring" = "正在恢复菜单栏…";
+"read.revealing" = "正在临时显示原图标…";
+"read.unavailable" = "macOS 仍未显示图标。请检查原应用的菜单栏图标开关，并在「系统设置 → 菜单栏」中允许该应用后重试。";
 "recipe.doNotUseKeepAwakeAToggle" = "不能使用 keepAwake。toggle 只记录 MBAR 内的左键操作，不代表外部程序的真实状态。";
 "recipe.enterASystemSymbolNameSource" = "请使用系统符号名、source 或 draw: 路径。";
 "recipe.forKeepingYouAwakeUseKeepAwakeToFollow" = "目标为 KeepingYouAwake，可用 keepAwake 跟随防休眠。off 空杯，on 实心杯，读数未知由应用处理。";

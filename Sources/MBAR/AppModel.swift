@@ -602,7 +602,9 @@ import MBARCore
         // The shelf may close before a click reaches the app. Keep just the
         // clicked item exempt through that handoff and its open menu.
         if let target = openingBundle ?? menuContext?.item.bundle { hidden.remove(target) }
-        if let target = nativeReveal.bundle, policy.category(target) == .automatic { hidden.remove(target) }
+        // An explicit single-icon read is allowed to reveal exactly its target,
+        // including an Always Hide item. Its saved category never changes.
+        if let target = nativeReveal.bundle { hidden.remove(target) }
         hiding.hide(running: running, selected: hidden, own: ownBundle, hostPID: Int(host.processIdentifier))
     }
     func restoreAll() {
@@ -746,7 +748,7 @@ import MBARCore
         if forceLayout || replaced || orderChanged { onShelfContentChanged?() }
     }
     func shouldRevealForCapture(_ bundle: String) -> Bool {
-        hideRequested && policy.category(bundle) == .automatic
+        hideRequested && policy.category(bundle) != .visible && !liveRevealTargets.contains(bundle)
     }
 
     var missingNativeItems: [MenuItem] {
@@ -763,9 +765,11 @@ import MBARCore
         nativeReveal.cancel()
     }
 
-    /// A manual request only. No scan, launch or background poll opens a hidden item.
-    func readNativePreview(_ bundle: String) async throws -> NativeIconPreview {
-        guard layoutChangesAllowed else { throw NativeReadError.busy }
+    /// Only an explicit, individual read may exempt an Always Hide item.
+    /// Batch and passive sampling have separate, narrower visibility rules.
+    func readNativePreview(_ bundle: String, intent: NativeReadIntent = .individual,
+                           progress: @escaping (NativeReadStage) -> Void = { _ in }) async throws -> NativeIconPreview {
+        guard !writingLayout, menuContext == nil, openingBundle == nil, captureID == nil else { throw NativeReadError.busy }
         guard isAccessibilityTrusted(), singleItemBundles.contains(bundle),
               let item = items.first(where: { $0.bundle == bundle }),
               iconLibrary.canCaptureNative(bundle) else { throw NativeReadError.changed }
@@ -775,20 +779,40 @@ import MBARCore
         func validate() throws {
             try Task.checkCancellation()
             guard captureID == token, !hiding.suspended, isAccessibilityTrusted(), singleItemBundles.contains(bundle),
-                  items.contains(where: { $0.id == item.id && $0.pid == item.pid && CFEqual($0.element, item.element) })
+                  items.contains(where: { $0.id == item.id && $0.pid == item.pid && CFEqual($0.element, item.element) }),
+                  intent == .individual || missingNativeItems.contains(where: { $0.id == item.id })
             else { throw NativeReadError.changed }
         }
-        guard shouldRevealForCapture(bundle) else {
-            let result = try await iconLibrary.nativePreview(bundle)
+        progress(.checking)
+        // Existing transitions may still be in progress when the user opens Settings.
+        let readyBy = ProcessInfo.processInfo.systemUptime + 3
+        while hiding.suspended || phase == .activating {
+            guard captureID == token, ProcessInfo.processInfo.systemUptime < readyBy else { throw NativeReadError.busy }
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        try validate()
+        // Do not leave a private icon exposed behind a system permission prompt.
+        try await NativeIconCapture.prepareAccess()
+        try validate()
+        let reveal = shouldRevealForCapture(bundle)
+        func capture() async throws -> NativeIconPreview {
+            try validate()
+            return try await iconLibrary.nativePreview(bundle) { target in
+                guard target.pid == item.pid, CFEqual(target.element, item.element) else { throw NativeReadError.changed }
+                return try await NativeIconCapture.requestedSnapshot(target, justRevealed: reveal,
+                    allowOverflow: intent == .individual, validate: validate, progress: progress)
+            }
+        }
+        guard reveal else {
+            let result = try await capture()
             try validate()
             return result
         }
-        // Complete any system consent UI before lifting the visibility restriction.
-        try await NativeIconCapture.prepareAccess()
-        try validate()
         let outcome: Result<NativeIconPreview, Error>
         do {
-            let preview = try await nativeReveal.read(bundle: bundle, change: { [weak self] _ in
+            progress(.revealing)
+            let preview = try await nativeReveal.read(bundle: bundle, change: { [weak self] target in
+                if target == nil { progress(.restoring) }
                 self?.applyHiding()
             }) {
                 while self.phase == .activating {
@@ -796,20 +820,29 @@ import MBARCore
                     try await Task.sleep(for: .milliseconds(40))
                 }
                 try validate()
-                guard self.hiding.lastRequestSucceeded,
-                      await self.discovery.waitForStableLayout(display: nil) else { throw NativeReadError.unsettled }
-                try validate()
-                return try await self.iconLibrary.nativePreview(bundle)
+                guard self.hiding.lastRequestSucceeded else { throw NativeReadError.unsettled }
+                return try await capture()
             }
             outcome = .success(preview)
         } catch { outcome = .failure(error) }
-        // The exemption has already been revoked, even on errors. Do not start
-        // another read until the server acknowledges the original hidden set.
+        // Do not return a successful preview while a replacement assertion is pending.
         while captureID == token && phase == .activating {
             try await Task.sleep(for: .milliseconds(40))
         }
         try validate()
-        guard hideRequested, phase == .hidden, hiding.lastRequestSucceeded else { throw NativeReadError.restore }
+        guard hideRequested else { throw NativeReadError.restore }
+        if !liveRevealTargets.contains(bundle) {
+            guard hiding.isConfirmedHidden(bundle) else { throw NativeReadError.restore }
+            // MenuBarAgent may acknowledge hiding before the icon slides off
+            // its last screen. Wait for this target only, not an idle desktop.
+            let monitor = MenuDiscovery()
+            try await NativeIconCapture.confirmHidden {
+                try validate()
+                return await monitor.visibleFrames([item]).isEmpty
+            }
+            try validate()
+            guard hiding.isConfirmedHidden(bundle) else { throw NativeReadError.restore }
+        }
         return try outcome.get()
     }
 

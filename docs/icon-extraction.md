@@ -6,12 +6,19 @@
 
 MBAR discovers accessibility items, then resolves their artwork separately. On macOS 27, a readable button can still have no pixels of its own while hidden. The shelf uses manual choices, known adapters, ranked local resources and optional native captures. It does not execute other apps’ code or pass off a generic application logo as the menu icon.
 
+- **One-time capture.** In **Icon…**, click **Capture Native Icon** or **Reveal and Capture**. MBAR checks capture access before temporarily allowing the selected app. This includes an app set to Always Hide only when you request it individually. If the item is still absent, MBAR looks for a system overflow control and closes only the expansion it initiated. Check the preview before clicking **Use Snapshot**. Batch fill and Live on Open continue to exclude Always Hide.
 - **Refresh.** In Menu Bar Apps, ⌘R requests fresh discovery and a new lookup for automatic matches. Another request during a scan queues a follow-up pass. Ambiguous candidates require a choice. Manually assigned images are preserved.
 - **Visible items.** Native snapshots and live refresh try the active display first, then retry missing items on other displays. Each display needs its own matching process, Accessibility element and rectangle before and after capture. A faded or obstructed crop may fail. A rejected crop from one display cannot overwrite a successful one.
 - **Hidden items.** Passive refresh leaves visibility unchanged. Opt into **Live on Open** for an eligible single-item app to let it appear in the menu bar while the shelf is open. This requires Screen Recording for native pixels. Closing the shelf or losing authorization ends that temporary visibility. Always-hidden apps are excluded.
 - **No live pixels.** Some apps expose a current percentage or transfer rate through Accessibility. Others need a saved icon or a design from [Icon Studio](icon-studio.md#english). A static snapshot alone cannot track app state.
 
 ## 中文
+
+### 0.8.5 的单项原生快照
+
+用户明确点名读取某个应用时，MBAR 先检查权限，再临时显示这个应用。原来选择「始终隐藏」也可以读取，无需更改分类。原生图标仍未出现时，MBAR 会尝试展开系统折叠区，只收起本次操作展开的部分。读取过程中可取消。系统确认恢复隐藏后，MBAR 还会检查图标是否已从屏幕收起。预览需点「使用原生快照」才会保存。
+
+「始终隐藏」仍然不参加批量补全、后台刷新或「打开时显示并刷新」。如果原应用关闭了菜单栏图标，或 macOS 未允许它出现在菜单栏，请先打开原应用的图标开关，并检查「系统设置 → 菜单栏」。
 
 ### 0.8.4 的重扫与多屏读取
 
@@ -69,12 +76,12 @@ Assets.car 的模板属性同时参考索引与 AppKit 实际返回的 `isTempla
 
 ## 使用当前原生图标
 
-1. 让目标图标在系统菜单栏中保持可见，或在已收纳的应用上使用「临时显示并读取」。
-2. 进入设置 → 菜单栏应用 → 对应应用的「图标…」，点「读取当前原生图标」或「临时显示并读取」。
-3. 检查明暗背景预览，再点“使用原生快照”。之后可将应用设为“收入下拉栏”（v0.5.0 中为“自动隐藏”）。
+1. 保持目标应用运行，进入「菜单栏应用 → 图标…」，无需先修改分类。
+2. 在可见项目上点「读取原生图标」，已收纳或始终隐藏的项目点「临时显示并读取」。
+3. 检查深浅背景预览，选择保留原色或跟随下拉栏配色，再点「使用原生快照」。
 
 此功能需要已有的辅助功能及屏幕录制权限。普通资源加载不需要录屏权限。
-单项读取只对用户指定的收纳应用临时解除隐藏，其他应用沿用原来的设置。
+单项读取只豁免当前点名的应用，其他应用沿用原来的隐藏规则。
 不可见、被遮挡、位置变化、疑似边缘裁切、空白或明显淡化的图像不会采用。
 白色透明字形可转换为模板显示，彩色字形保留原色，用户也可在保存前调整。
 

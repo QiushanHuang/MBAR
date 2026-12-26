@@ -100,6 +100,23 @@ final class SettingsWindowTests: XCTestCase {
         }
     }
 
+    @MainActor func testIconSheetOpensWithoutAButtonRingAndTabCanStillEnter() async throws {
+        try await withWindow { model, window in
+            window.setFrameOrigin(.init(x: -4000, y: -4000))
+            window.makeKeyAndOrderFront(nil)
+            model.iconSettingsBundle = "test.sync"
+            defer { model.iconSettingsBundle = nil }
+            for _ in 0..<25 where window.attachedSheet == nil {
+                try await Task.sleep(for: .milliseconds(40))
+            }
+            let sheet = try XCTUnwrap(window.attachedSheet)
+            try await Task.sleep(for: .milliseconds(350))
+            XCTAssertTrue(sheet.firstResponder === sheet, "Opening the icon sheet should leave buttons unfocused")
+            sheet.selectNextKeyView(nil)
+            XCTAssertTrue(sheet.firstResponder is NSView, "Keyboard navigation remains available on demand")
+        }
+    }
+
     @MainActor func testSearchAndVisibilityFilterComposeWithoutChangingAssignments() async throws {
         try await withWindow { model, _ in
             let original = model.policy

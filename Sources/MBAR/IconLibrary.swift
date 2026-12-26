@@ -321,9 +321,10 @@ private final class IconResourceWorker {
         try save(IconMapping(identity: app.identity, locator: .imported(filename), digest: digest, mode: mode, origin: .custom, pointSize: decoded.resourcePointSize), app: app)
     }
     func canCaptureNative(_ bundle: String) -> Bool { apps[bundle]?.item != nil && apps[bundle]?.itemCount == 1 }
-    func nativePreview(_ bundle: String) async throws -> NativeIconPreview {
+    func nativePreview(_ bundle: String,
+                       capture: (MenuItem) async throws -> PreparedNativeIcon = NativeIconCapture.capture) async throws -> NativeIconPreview {
         guard let app = apps[bundle], let item = app.item, app.itemCount == 1 else { throw CocoaError(.fileNoSuchFile) }
-        let prepared = try await NativeIconCapture.capture(item)
+        let prepared = try await capture(item)
         guard let current = apps[bundle], current.identity == app.identity, current.pid == app.pid,
               current.itemCount == 1, let leaf = current.item, CFEqual(leaf.element, item.element) else { throw CancellationError() }
         return NativeIconPreview(prepared: prepared, identity: app.identity, pid: app.pid, capturedAt: Date())

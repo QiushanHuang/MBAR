@@ -12,6 +12,7 @@ struct NativeIconPreview {
 struct NativeIconBatch {
     var icons: [String: NativeIconBitmap] = [:]
     var failure: String?
+    var foundPosition = false
 }
 
 @MainActor enum NativeIconCapture {
@@ -31,6 +32,86 @@ struct NativeIconBatch {
             throw failure(batch.failure ?? L("snapshot.couldNotCaptureTheEntireIcon"))
         }
         return prepared
+    }
+
+    /// Called only by a manual action, after recording consent and before
+    /// AppModel revokes the temporary bundle exemption. Live sampling never
+    /// enters this path.
+    static func requestedSnapshot(_ item: MenuItem, justRevealed: Bool, allowOverflow: Bool,
+                                  validate: () throws -> Void, progress: (NativeReadStage) -> Void) async throws -> PreparedNativeIcon {
+        let discovery = MenuDiscovery()
+        func read(settle: Bool) async throws -> NativeIconBatch {
+            try validate()
+            if settle {
+                progress(.locating)
+                try await discovery.waitForSnapshotTarget(item)
+            }
+            try validate()
+            progress(.capturing)
+            let result = try await readVisible([item], discovery: discovery, preferredDisplay: nil, purpose: .snapshot)
+            try validate()
+            return result
+        }
+        return try await snapshotWithFallback(id: item.id, justRevealed: justRevealed, allowOverflow: allowOverflow,
+                                              read: read, open: {
+            try validate()
+            progress(.expanding)
+            return await discovery.openSnapshotOverflow(item, displays: displayOrder(preferred: nil))
+        }, restore: { lease in
+            progress(.restoring)
+            return await discovery.closeSnapshotOverflow(lease)
+        })
+    }
+
+    /// The retry decision is based on geometry, never a localized error message.
+    static func snapshotWithFallback(id: String, justRevealed: Bool, allowOverflow: Bool,
+                                     read: (Bool) async throws -> NativeIconBatch,
+                                     open: () async throws -> SnapshotOverflow?,
+                                     restore: (SnapshotOverflow) async -> Bool) async throws -> PreparedNativeIcon {
+        func finish(_ batch: NativeIconBatch) throws -> PreparedNativeIcon {
+            if let image = batch.icons[id]?.snapshot() { return image }
+            guard batch.foundPosition else { throw NativeReadError.unavailable }
+            throw NativeReadError.rejected(batch.failure ?? L("snapshot.couldNotCaptureTheEntireIcon"))
+        }
+        let direct = try await read(justRevealed)
+        if direct.icons[id] != nil { return try finish(direct) }
+        // A visible but moving or clipped icon calls for a second stable
+        // sample. Expanding other items would only move the target again.
+        if direct.foundPosition { return try finish(try await read(true)) }
+        guard allowOverflow else { throw NativeReadError.unavailable }
+        try Task.checkCancellation()
+        guard let owned = try await open() else {
+            // The item can appear between the first pass and the overflow check.
+            return try finish(try await read(false))
+        }
+        return try await withOwnedOverflow(owned, restore: restore) {
+            try finish(try await read(true))
+        }
+    }
+
+    static func confirmHidden(timeout: TimeInterval = 2.2, absent: () async throws -> Bool) async throws {
+        let end = ProcessInfo.processInfo.systemUptime + timeout
+        var consecutive = 0
+        repeat {
+            try Task.checkCancellation()
+            consecutive = try await absent() ? consecutive + 1 : 0
+            if consecutive == 2 { return }
+            try await Task.sleep(for: .milliseconds(75))
+        } while ProcessInfo.processInfo.systemUptime < end
+        throw NativeReadError.restore
+    }
+
+    static func withOwnedOverflow<T>(_ owned: SnapshotOverflow,
+                                     restore: (SnapshotOverflow) async -> Bool,
+                                     operation: () async throws -> T) async throws -> T {
+        let result: Result<T, Error>
+        do {
+            try Task.checkCancellation()
+            result = .success(try await operation())
+        } catch { result = .failure(error) }
+        guard await restore(owned) else { throw NativeReadError.overflowRestore }
+        try Task.checkCancellation()
+        return try result.get()
     }
 
     /// The primary display may have a dimmed menu bar. Recompute the
@@ -76,7 +157,10 @@ struct NativeIconBatch {
                 for item in pending {
                     if let image = batch.icons[item.id] { combined.icons[item.id] = image }
                 }
-                if combined.failure == nil { combined.failure = batch.failure }
+                if combined.failure == nil || (!combined.foundPosition && batch.foundPosition) {
+                    combined.failure = batch.failure
+                }
+                combined.foundPosition = combined.foundPosition || batch.foundPosition
                 pending.removeAll { combined.icons[$0.id] != nil }
             } catch {
                 try Task.checkCancellation()
@@ -109,20 +193,20 @@ struct NativeIconBatch {
         try await Task.sleep(nanoseconds: 100_000_000)
         let stable = unchanged(first, await frames(first))
         try Task.checkCancellation()
-        guard !stable.isEmpty else { return NativeIconBatch(failure: L("snapshot.theMenuBarIsStillMoving")) }
+        guard !stable.isEmpty else { return NativeIconBatch(failure: L("snapshot.theMenuBarIsStillMoving"), foundPosition: true) }
         let captured = await capture(stable)
         try Task.checkCancellation()
         if let error = captured.error { throw error }
         let final = unchanged(stable, await frames(stable))
         try Task.checkCancellation()
-        guard !final.isEmpty else { return NativeIconBatch(failure: L("snapshot.theMenuBarChangedDuringCapture")) }
+        guard !final.isEmpty else { return NativeIconBatch(failure: L("snapshot.theMenuBarChangedDuringCapture"), foundPosition: true) }
         let crops = final.compactMap { item -> (String, CGImage, CGSize)? in
             guard let image = captured.images[item.id],
                   let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
             return (item.id, cg, image.size)
         }
         let result = try await validate(crops)
-        return NativeIconBatch(icons: result, failure: result.isEmpty ? captured.failure ?? L("snapshot.theIconMayBeCoveredClipped") : nil)
+        return NativeIconBatch(icons: result, failure: result.isEmpty ? captured.failure ?? L("snapshot.theIconMayBeCoveredClipped") : nil, foundPosition: true)
     }
 
     // Leave NSImage on the main actor. The per-pixel work uses only immutable

@@ -68,6 +68,17 @@ enum SettingsPane: String, CaseIterable {
         if opening && attachedSheet == nil { makeFirstResponder(nil) }
     }
 
+    // SwiftUI sheets have their own key loop. Opening the icon picker
+    // should not draw a ring around its first button before the first Tab.
+    func windowWillBeginSheet(_ notification: Notification) {
+        guard model.iconSettingsBundle != nil else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let sheet = self.attachedSheet, self.model.iconSettingsBundle != nil,
+                  sheet.attachedSheet == nil, !(sheet.firstResponder is NSTextView) else { return }
+            sheet.makeFirstResponder(nil)
+        }
+    }
+
     private func releaseToolbarFocus() {
         // Toolbar controls sit in the window frame, outside the hosting view.
         // Don't disturb a field editor or keyboard focus inside the page.

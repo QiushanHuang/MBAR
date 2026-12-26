@@ -46,15 +46,20 @@ struct InfoButton: View {
     let label: String
     let detail: String
     @State private var isPresented = false
+    @FocusState private var focused: Bool
 
     var body: some View {
         Button { isPresented.toggle() } label: {
-            Image(systemName: "info.circle")
+            Image(systemName: focused || isPresented ? "info.circle.fill" : "info.circle")
                 .foregroundStyle(.secondary)
                 .frame(width: 22, height: 22)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // SwiftUI initially focuses the first plain button on some sheets.
+        // Use the glyph itself for focus, preserving Tab, Space and VoiceOver.
+        .focused($focused)
+        .focusEffectDisabled()
         .help(detail)
         .accessibilityLabel(label)
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {

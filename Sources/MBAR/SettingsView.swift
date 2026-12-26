@@ -51,9 +51,7 @@ struct SettingsView: View {
                 IconSettingsView(library: model.iconLibrary, bundle: bundle,
                     name: model.items.first(where: { $0.bundle == bundle })?.name ?? bundle,
                     dismiss: { model.iconSettingsBundle = nil },
-                    readWithReveal: model.shouldRevealForCapture(bundle)
-                        ? { try await model.readNativePreview(bundle) } : nil,
-                    shelfAppearance: model.shelfAppearance, globalScale: model.shelfIconScale, workshopModel: model,
+                    shelfAppearance: model.shelfAppearance, globalScale: model.shelfIconScale, model: model,
                     itemStyle: Binding(get: { model.itemStyle(bundle) }, set: { model.setItemStyle($0, for: bundle) }))
             }
         }

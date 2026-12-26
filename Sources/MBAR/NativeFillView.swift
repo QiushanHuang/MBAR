@@ -79,7 +79,7 @@ struct NativeFillView: View {
                 results[item.id] = nil
                 do {
                     guard canFill(item) else { throw NativeReadError.changed }
-                    let preview = try await model.readNativePreview(item.bundle)
+                    let preview = try await model.readNativePreview(item.bundle, intent: .batch)
                     try Task.checkCancellation()
                     guard canFill(item) else { throw NativeReadError.changed }
                     try model.iconLibrary.saveNative(preview, mode: preview.prepared.mode, bundle: item.bundle)

@@ -29,10 +29,10 @@ struct CapturedIcons {
                 let filter = SCContentFilter(display: display, including: [SCWindow]())
                 if #available(macOS 14.2, *) { filter.includeMenuBar = true }
                 let scale = CGFloat(filter.pointPixelScale)
-                // Passive refresh requests only the span occupied by the
-                // selected visible items. Still one capture per display.
+                // A single snapshot only needs its own status slot. For live
+                // refresh, merge visible targets into one span per display.
                 guard let strip = SnapshotStrip(items: relevant.compactMap(\.frame), display: display.frame,
-                                                 scale: scale, fullWidth: purpose == .snapshot) else { continue }
+                                                 scale: scale) else { continue }
                 let config = SCStreamConfiguration()
                 config.sourceRect = strip.sourceRect
                 config.width = Int(strip.pixels.width)
